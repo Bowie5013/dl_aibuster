@@ -1,0 +1,8 @@
+data_local/
+processed/
+artifacts/
+plots/
+weights/*.pth
+__pycache__/
+.pytest_cache/
+*.pyc

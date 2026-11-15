@@ -1,0 +1,19 @@
+# Laptop / Phase 0 profile. Only paths, device and quick-check values differ from default.toml.
+
+[paths]
+data_root = "data_local"
+metadata_csv = "processed/metadata.csv"
+processed_dir = "processed"
+artifacts_dir = "artifacts"
+plots_dir = "plots"
+
+[runtime]
+device = "cpu"
+num_workers = 0
+quick_check = true
+
+# The synthetic sample (make_local_sample.py --synthetic) has datasets synthA/synthB
+# with both classes each, so cross-dataset can be tested both ways.
+[[split.cross_dataset]]
+train = ["synthA"]
+test = ["synthB"]

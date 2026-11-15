@@ -1,0 +1,21 @@
+# wICE profile. Code + small outputs on $VSC_DATA, raw audio and features on $VSC_SCRATCH.
+# Only paths, device and run-size values differ from default.toml.
+
+[paths]
+data_root = "$VSC_SCRATCH/aimusic/raw"
+metadata_csv = "$VSC_SCRATCH/aimusic/processed/metadata.csv"
+processed_dir = "$VSC_SCRATCH/aimusic/processed"
+artifacts_dir = "$VSC_DATA/aimusic/artifacts"
+plots_dir = "$VSC_DATA/aimusic/plots"
+weights_resnet18 = "$VSC_DATA/aimusic/weights/resnet18-f37072fd.pth"
+
+[runtime]
+device = "cuda"
+num_workers = 6
+quick_check = false
+
+# Fill in after the audit (docs/dataset_audit.md). Each entry needs both classes on
+# both sides: a one-class AI set is paired with its matched human set.
+# [[split.cross_dataset]]
+# train = ["fakemusiccaps", "musiccaps_human"]
+# test = ["ai_music_large"]
