@@ -1,0 +1,78 @@
+
+=== stage: raw ===
+            feature     kind  auroc_label  auroc_dataset
+        sample_rate   signal        1.000          0.777
+           channels   signal        1.000          0.665
+       bitrate_kbps   signal        1.000          0.558
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        1.000          0.777
+               lufs   signal        1.000          0.702
+             rms_db   signal        1.000          0.703
+           duration   signal        0.835          0.832
+          bit_depth   signal        0.830          0.833
+              codec   signal        0.830          0.833
+  spectral_flatness   signal        0.675          0.669
+       hf_energy_db   signal        0.590          0.513
+     noise_floor_db   signal        0.556          0.514
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+          clip_frac   signal        0.500          0.500
+          container   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+SHORTCUT WARNING [raw]: 'sample_rate' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'channels' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'bitrate_kbps' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'bandwidth_hz' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'lufs' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'rms_db' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'duration' alone separates human/AI (AUROC 0.83)
+SHORTCUT WARNING [raw]: 'bit_depth' alone separates human/AI (AUROC 0.83)
+SHORTCUT WARNING [raw]: 'codec' alone separates human/AI (AUROC 0.83)
+metadata correlate [raw]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [raw] (logistic regression, 5-fold GroupKFold): AUROC 1.000, EER 0.000, bal.acc 1.000
+
+=== stage: norm ===
+            feature     kind  auroc_label  auroc_dataset
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        0.795          0.775
+  spectral_flatness   signal        0.596          0.522
+       hf_energy_db   signal        0.582          0.521
+               lufs   signal        0.536          0.506
+             rms_db   signal        0.533          0.524
+     noise_floor_db   signal        0.526          0.517
+          clip_frac   signal        0.502          0.507
+           duration   signal        0.500          0.500
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+metadata correlate [norm]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [norm] (logistic regression, 5-fold GroupKFold): AUROC 0.798, EER 0.270, bal.acc 0.742
+
+=== stage: norm_mp3 ===
+            feature     kind  auroc_label  auroc_dataset
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        0.591          0.565
+  spectral_flatness   signal        0.587          0.508
+       hf_energy_db   signal        0.568          0.548
+             rms_db   signal        0.543          0.551
+     noise_floor_db   signal        0.532          0.519
+               lufs   signal        0.530          0.503
+          clip_frac   signal        0.505          0.505
+           duration   signal        0.500          0.500
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+metadata correlate [norm_mp3]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [norm_mp3] (logistic regression, 5-fold GroupKFold): AUROC 0.590, EER 0.450, bal.acc 0.555
+
+=== VERDICT ===
+raw files: 9 signal shortcut(s) ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']
+norm: removed ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']; still present []
+  -> shortcut baseline AUROC 0.80 >= 0.65: cheap features still separate the classes after normalization. A high CNN score on this data is NOT evidence of learning generation artifacts. (Expected on --synthetic data: artifacts were injected on purpose.)
+norm_mp3: removed ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']; still present []
+  -> shortcut baseline AUROC 0.59 < 0.65: no cheap cue left that we measure.
+
+Recommended normalization (already the default chain in audio.normalize_waveform): resample to 16000 Hz, mono, low-pass 7500 Hz, loudness rms to -20.0 dB, fixed 10 s excerpts; optional MP3 round-trip if codec/bitrate features stay separable. Re-run this script after any change: a shortcut is gone when its AUROC drops below the warning line in plots/shortcut_auroc.png AND the shortcut baseline falls towards 0.5.

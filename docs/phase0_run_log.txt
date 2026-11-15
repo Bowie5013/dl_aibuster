@@ -1,0 +1,326 @@
+.................................                                        [100%]
+33 passed in 4.65s
+
+>>> make_local_sample.py --per-class 200 --synthetic --config /tmp/fresh/config/local.toml
+==============================================
+Synthetic sample: 200 clips per class, seed 42
+==============================================
+
+Sample summary
+dataset  generator  label
+synthA   gen1       1         66
+         gen2       1         66
+         human      0         66
+synthB   gen3       1         68
+         human      0        134
+AI generators: ['gen1', 'gen2', 'gen3'] | tracks: 400 | groups: 268
+
+Saved /tmp/fresh/processed/metadata.csv (400 rows)
+
+>>> shortcut_audit.py --config /tmp/fresh/config/local.toml
+==============
+Shortcut audit
+==============
+400 files | datasets ['synthA', 'synthB']
+/tmp/fresh/shortcut_audit.py:188: RuntimeWarning: Mean of empty slice
+  m = np.nanmean(specs[np.asarray(list(idx))], axis=0)
+/tmp/fresh/shortcut_audit.py:188: RuntimeWarning: Mean of empty slice
+  m = np.nanmean(specs[np.asarray(list(idx))], axis=0)
+/tmp/fresh/shortcut_audit.py:188: RuntimeWarning: Mean of empty slice
+  m = np.nanmean(specs[np.asarray(list(idx))], axis=0)
+
+=== stage: raw ===
+            feature     kind  auroc_label  auroc_dataset
+        sample_rate   signal        1.000          0.777
+           channels   signal        1.000          0.665
+       bitrate_kbps   signal        1.000          0.558
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        1.000          0.777
+               lufs   signal        1.000          0.702
+             rms_db   signal        1.000          0.703
+           duration   signal        0.835          0.832
+          bit_depth   signal        0.830          0.833
+              codec   signal        0.830          0.833
+  spectral_flatness   signal        0.675          0.669
+       hf_energy_db   signal        0.590          0.513
+     noise_floor_db   signal        0.556          0.514
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+          clip_frac   signal        0.500          0.500
+          container   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+SHORTCUT WARNING [raw]: 'sample_rate' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'channels' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'bitrate_kbps' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'bandwidth_hz' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'lufs' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'rms_db' alone separates human/AI (AUROC 1.00)
+SHORTCUT WARNING [raw]: 'duration' alone separates human/AI (AUROC 0.83)
+SHORTCUT WARNING [raw]: 'bit_depth' alone separates human/AI (AUROC 0.83)
+SHORTCUT WARNING [raw]: 'codec' alone separates human/AI (AUROC 0.83)
+metadata correlate [raw]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [raw] (logistic regression, 5-fold GroupKFold): AUROC 1.000, EER 0.000, bal.acc 1.000
+
+=== stage: norm ===
+            feature     kind  auroc_label  auroc_dataset
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        0.795          0.775
+  spectral_flatness   signal        0.596          0.522
+       hf_energy_db   signal        0.582          0.521
+               lufs   signal        0.536          0.506
+             rms_db   signal        0.533          0.524
+     noise_floor_db   signal        0.526          0.517
+          clip_frac   signal        0.502          0.507
+           duration   signal        0.500          0.500
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+metadata correlate [norm]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [norm] (logistic regression, 5-fold GroupKFold): AUROC 0.798, EER 0.270, bal.acc 0.742
+
+=== stage: norm_mp3 ===
+            feature     kind  auroc_label  auroc_dataset
+             folder metadata        1.000          0.889
+       bandwidth_hz   signal        0.591          0.565
+  spectral_flatness   signal        0.587          0.508
+       hf_energy_db   signal        0.568          0.548
+             rms_db   signal        0.543          0.551
+     noise_floor_db   signal        0.532          0.519
+               lufs   signal        0.530          0.503
+          clip_frac   signal        0.505          0.505
+           duration   signal        0.500          0.500
+     lead_silence_s   signal        0.500          0.500
+    trail_silence_s   signal        0.500          0.500
+       filename_len metadata        0.500          0.500
+filename_digit_frac metadata        0.500          0.500
+metadata correlate [norm_mp3]: 'folder' (AUROC 1.00): invisible to the CNN, but never split or select data by it
+shortcut baseline [norm_mp3] (logistic regression, 5-fold GroupKFold): AUROC 0.590, EER 0.450, bal.acc 0.555
+
+=== VERDICT ===
+raw files: 9 signal shortcut(s) ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']
+norm: removed ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']; still present []
+  -> shortcut baseline AUROC 0.80 >= 0.65: cheap features still separate the classes after normalization. A high CNN score on this data is NOT evidence of learning generation artifacts. (Expected on --synthetic data: artifacts were injected on purpose.)
+norm_mp3: removed ['sample_rate', 'channels', 'bitrate_kbps', 'bandwidth_hz', 'lufs', 'rms_db', 'duration', 'bit_depth', 'codec']; still present []
+  -> shortcut baseline AUROC 0.59 < 0.65: no cheap cue left that we measure.
+
+Recommended normalization (already the default chain in audio.normalize_waveform): resample to 16000 Hz, mono, low-pass 7500 Hz, loudness rms to -20.0 dB, fixed 10 s excerpts; optional MP3 round-trip if codec/bitrate features stay separable. Re-run this script after any change: a shortcut is gone when its AUROC drops below the warning line in plots/shortcut_auroc.png AND the shortcut baseline falls towards 0.5.
+
+Saved /tmp/fresh/artifacts/shortcut_audit and plots/shortcut_*.png, plots/mean_spectrum_*.png
+
+>>> 03_make_spectrograms.py --config /tmp/fresh/config/local.toml
+====================================================================================
+Step 03: spectrograms -> /tmp/fresh/processed/features/stft_nfft1024_hop320_6f6bbff5
+====================================================================================
+400 files | sr 16000 | excerpt 10.0 s | stft n_fft 1024 hop 320 hann top_db 80.0 | loudness rms | low-pass 7500.0 Hz | codec none
+
+534 excerpts from 400 tracks, shape (1, 513, 501) (1, F, T), 2 shards, 274.5 MB, 11.6 s
+dB range of first shard: -80.0 .. 0.0
+excerpts per class: {0: 334, 1: 200}
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 04_split_and_balance.py --config /tmp/fresh/config/local.toml
+===================================================================
+Step 04: track-level splits, train-only balancing and normalization
+===================================================================
+
+[in_domain]  (leakage checks passed)
+  train        280 excerpts   244 tracks | AI ratio 0.50 | gens ['gen1', 'gen2', 'gen3', 'human']
+  val           80 excerpts    60 tracks | AI ratio 0.38 | gens ['gen1', 'gen2', 'gen3', 'human']
+  test          80 excerpts    60 tracks | AI ratio 0.38 | gens ['gen1', 'gen2', 'gen3', 'human']
+
+[gen_heldout__gen1]  (leakage checks passed)
+  train        188 excerpts   171 tracks | AI ratio 0.50 | gens ['gen2', 'gen3', 'human']
+  val           70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen2', 'gen3', 'human']
+  test          60 excerpts    40 tracks | AI ratio 0.17 | gens ['gen1', 'human']
+  test_seen     70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen2', 'gen3', 'human']
+
+[gen_heldout__gen2]  (leakage checks passed)
+  train        188 excerpts   171 tracks | AI ratio 0.50 | gens ['gen1', 'gen3', 'human']
+  val           70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen1', 'gen3', 'human']
+  test          60 excerpts    40 tracks | AI ratio 0.17 | gens ['gen2', 'human']
+  test_seen     70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen1', 'gen3', 'human']
+
+[gen_heldout__gen3]  (leakage checks passed)
+  train        184 excerpts   169 tracks | AI ratio 0.50 | gens ['gen1', 'gen2', 'human']
+  val           70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen1', 'gen2', 'human']
+  test          60 excerpts    40 tracks | AI ratio 0.17 | gens ['gen3', 'human']
+  test_seen     70 excerpts    50 tracks | AI ratio 0.29 | gens ['gen1', 'gen2', 'human']
+
+[cross__synthA__to__synthB]  (leakage checks passed)
+  train        112 excerpts   112 tracks | AI ratio 0.50 | gens ['gen1', 'gen2', 'human']
+  val           30 excerpts    30 tracks | AI ratio 0.67 | gens ['gen1', 'gen2', 'human']
+  test         336 excerpts   202 tracks | AI ratio 0.20 | gens ['gen3', 'human']
+
+Saved 5 protocols under /tmp/fresh/processed/splits and /tmp/fresh/plots/split_tables.png
+
+>>> 05_inspect_dataloaders.py --max-batches 4 --config /tmp/fresh/config/local.toml
+==================================================================================
+Step 05: dataloaders (batch 32, workers 0, features stft_nfft1024_hop320_6f6bbff5)
+==================================================================================
+
+[cross__synthA__to__synthB]
+  train        112 excerpts ->    4 batches/epoch | AI ratio 0.50
+  val           30 excerpts ->    1 batches/epoch | AI ratio 0.67
+  test         336 excerpts ->   11 batches/epoch | AI ratio 0.20
+  batch: x (32, 1, 513, 501) torch.float32, y (32,) | x mean 0.00 std 1.01 min -4.59 max 23.39
+  AI fraction in first 4 train batches: [0.38, 0.47, 0.59, 0.62] (mean 0.52) | 56 ms/batch
+
+[gen_heldout__gen1]
+  train        188 excerpts ->    6 batches/epoch | AI ratio 0.50
+  val           70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  test          60 excerpts ->    2 batches/epoch | AI ratio 0.17
+  test_seen     70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  batch: x (32, 1, 513, 501) torch.float32, y (32,) | x mean -0.02 std 0.99 min -4.28 max 25.49
+  AI fraction in first 4 train batches: [0.38, 0.5, 0.53, 0.47] (mean 0.47) | 38 ms/batch
+
+[gen_heldout__gen2]
+  train        188 excerpts ->    6 batches/epoch | AI ratio 0.50
+  val           70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  test          60 excerpts ->    2 batches/epoch | AI ratio 0.17
+  test_seen     70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  batch: x (32, 1, 513, 501) torch.float32, y (32,) | x mean -0.03 std 0.99 min -4.25 max 26.63
+  AI fraction in first 4 train batches: [0.38, 0.5, 0.53, 0.47] (mean 0.47) | 35 ms/batch
+
+[gen_heldout__gen3]
+  train        184 excerpts ->    6 batches/epoch | AI ratio 0.50
+  val           70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  test          60 excerpts ->    2 batches/epoch | AI ratio 0.17
+  test_seen     70 excerpts ->    3 batches/epoch | AI ratio 0.29
+  batch: x (32, 1, 513, 501) torch.float32, y (32,) | x mean -0.02 std 0.99 min -4.02 max 25.35
+  AI fraction in first 4 train batches: [0.44, 0.56, 0.62, 0.53] (mean 0.54) | 32 ms/batch
+
+[in_domain]
+  train        280 excerpts ->    9 batches/epoch | AI ratio 0.50
+  val           80 excerpts ->    3 batches/epoch | AI ratio 0.38
+  test          80 excerpts ->    3 batches/epoch | AI ratio 0.38
+  batch: x (32, 1, 513, 501) torch.float32, y (32,) | x mean 0.00 std 1.00 min -4.45 max 25.05
+  AI fraction in first 4 train batches: [0.38, 0.41, 0.5, 0.53] (mean 0.45) | 34 ms/batch
+
+Saved /tmp/fresh/plots/batch_balance.png
+
+>>> 06_train.py --quick --protocol in_domain --config /tmp/fresh/config/local.toml
+===================================================
+Step 06: train small_cnn on in_domain (QUICK CHECK)
+===================================================
+run small_cnn__in_domain__quick | device cpu | input (1, 513, 501) | train 128 val 80 | 97,650 trainable / 97,650 params | epochs 3
+epoch 001/3 | train 0.7937 | val 0.6482 | AUROC 0.885 EER 0.233 balacc 0.500 | 25.1s *
+epoch 002/3 | train 0.4760 | val 0.6145 | AUROC 0.889 EER 0.200 balacc 0.683 | 23.4s *
+epoch 003/3 | train 0.4103 | val 0.5777 | AUROC 0.889 EER 0.220 balacc 0.833 | 24.1s *
+
+best epoch 3: val loss 0.5777, AUROC 0.889, EER 0.220 | last: train 0.4103, val 0.5777 | 73 s
+Saved artifacts/models/small_cnn__in_domain__quick.pt, histories/small_cnn__in_domain__quick.json, plots/curves_small_cnn__in_domain__quick.png
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 06_train.py --quick --protocol gen_heldout__gen1 --config /tmp/fresh/config/local.toml
+===========================================================
+Step 06: train small_cnn on gen_heldout__gen1 (QUICK CHECK)
+===========================================================
+run small_cnn__gen_heldout__gen1__quick | device cpu | input (1, 513, 501) | train 128 val 70 | 97,650 trainable / 97,650 params | epochs 3
+epoch 001/3 | train 0.7480 | val 0.6551 | AUROC 0.772 EER 0.300 balacc 0.625 | 24.3s *
+epoch 002/3 | train 0.5392 | val 0.7303 | AUROC 0.794 EER 0.300 balacc 0.510 | 23.3s
+epoch 003/3 | train 0.5133 | val 1.0611 | AUROC 0.827 EER 0.260 balacc 0.500 | 24.4s
+
+best epoch 1: val loss 0.6551, AUROC 0.772, EER 0.300 | last: train 0.5133, val 1.0611 | 72 s
+Saved artifacts/models/small_cnn__gen_heldout__gen1__quick.pt, histories/small_cnn__gen_heldout__gen1__quick.json, plots/curves_small_cnn__gen_heldout__gen1__quick.png
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 06_train.py --quick --protocol cross__synthA__to__synthB --config /tmp/fresh/config/local.toml
+===================================================================
+Step 06: train small_cnn on cross__synthA__to__synthB (QUICK CHECK)
+===================================================================
+run small_cnn__cross__synthA__to__synthB__quick | device cpu | input (1, 513, 501) | train 112 val 30 | 97,650 trainable / 97,650 params | epochs 3
+epoch 001/3 | train 0.7732 | val 0.7738 | AUROC 0.695 EER 0.400 balacc 0.500 | 18.4s *
+epoch 002/3 | train 0.6336 | val 1.0429 | AUROC 0.760 EER 0.300 balacc 0.500 | 20.1s
+epoch 003/3 | train 0.5248 | val 1.2172 | AUROC 0.785 EER 0.300 balacc 0.500 | 21.5s
+
+best epoch 1: val loss 0.7738, AUROC 0.695, EER 0.400 | last: train 0.5248, val 1.2172 | 60 s
+Saved artifacts/models/small_cnn__cross__synthA__to__synthB__quick.pt, histories/small_cnn__cross__synthA__to__synthB__quick.json, plots/curves_small_cnn__cross__synthA__to__synthB__quick.png
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 08_evaluate.py --quick --bootstrap 100 --config /tmp/fresh/config/local.toml
+========================================
+Step 08: evaluate small_cnn runs (QUICK)
+========================================
+small_cnn__cross__synthA__to__synthB__quick             test      n=  128 EER 0.069 AUROC 0.986 BalAcc@val 0.814 | track EER 0.062
+small_cnn__gen_heldout__gen1__quick                     test      n=   60 EER 0.300 AUROC 0.718 BalAcc@val 0.660 | track EER 0.300
+small_cnn__gen_heldout__gen1__quick                     test_seen n=   70 EER 0.350 AUROC 0.727 BalAcc@val 0.635 | track EER 0.350
+small_cnn__in_domain__quick                             test      n=   80 EER 0.233 AUROC 0.871 BalAcc@val 0.750 | track EER 0.233
+
+Saved /tmp/fresh/artifacts/results/comparison_small_cnn_quick.(csv|md|tex) and ROC/DET/confusion plots
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 06_train.py --quick --protocol in_domain --shuffle-labels --config /tmp/fresh/config/local.toml
+===================================================
+Step 06: train small_cnn on in_domain (QUICK CHECK)
+===================================================
+run small_cnn__in_domain__quick__shuffled | device cpu | input (1, 513, 501) | train 128 val 80 | 97,650 trainable / 97,650 params | epochs 3 | LABELS SHUFFLED
+epoch 001/3 | train 0.8761 | val 0.6729 | AUROC 0.501 EER 0.500 balacc 0.500 | 27.5s *
+epoch 002/3 | train 0.6974 | val 0.6674 | AUROC 0.535 EER 0.467 balacc 0.500 | 26.1s *
+epoch 003/3 | train 0.6770 | val 0.6682 | AUROC 0.508 EER 0.500 balacc 0.500 | 26.7s
+
+best epoch 2: val loss 0.6674, AUROC 0.535, EER 0.467 | last: train 0.6770, val 0.6682 | 80 s
+Saved artifacts/models/small_cnn__in_domain__quick__shuffled.pt, histories/small_cnn__in_domain__quick__shuffled.json, plots/curves_small_cnn__in_domain__quick__shuffled.png
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+>>> 08_evaluate.py --quick --include-shuffled --runs *shuffled* --bootstrap 0 --name sanity --config /tmp/fresh/config/local.toml
+========================================
+Step 08: evaluate small_cnn runs (QUICK)
+========================================
+small_cnn__in_domain__quick__shuffled                   test      n=   80 EER 0.467 AUROC 0.564 BalAcc@val 0.567 | track EER 0.467
+
+Saved /tmp/fresh/artifacts/results/comparison_small_cnn_quick_sanity.(csv|md|tex) and ROC/DET/confusion plots
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+==============================================================================
+PHASE 0 LOCAL BASELINE - SUMMARY
+==============================================================================
+NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+
+Quick-check test results (CNN, tiny subsets, 3 epochs):
+                 protocol     split  n_excerpts   EER  AUROC  BalAcc@valthr
+cross__synthA__to__synthB      test         128 0.069  0.986          0.814
+        gen_heldout__gen1      test          60 0.300  0.718          0.660
+        gen_heldout__gen1 test_seen          70 0.350  0.727          0.635
+                in_domain      test          80 0.233  0.871          0.750
+
+Shortcut baseline (logistic regression on cheap features, grouped CV):
+  raw       AUROC 1.000  EER 0.000
+  norm      AUROC 0.798  EER 0.270
+  norm_mp3  AUROC 0.590  EER 0.450
+
+Shuffled-label CNN (in_domain test, train+val labels permuted): AUROC 0.564, EER 0.467, bal.acc@val-thr 0.567
+Untrained CNNs (chance reference): AUROC 0.36, 0.27, 0.66, 0.22, 0.63
+  NOTE: even untrained networks separate the classes -> the inputs differ grossly; check the shortcut audit (noise floor / spectral shape features).
+
+Checks:
+  [PASS] outputs of small_cnn__in_domain__quick  all present
+  [PASS] train loss decreases (in_domain)  0.794 -> 0.410
+  [PASS] outputs of small_cnn__gen_heldout__gen1__quick  all present
+  [PASS] train loss decreases (gen_heldout__gen1)  0.748 -> 0.513
+  [PASS] outputs of small_cnn__cross__synthA__to__synthB__quick  all present
+  [PASS] train loss decreases (cross__synthA__to__synthB)  0.773 -> 0.525
+  [PASS] comparison_small_cnn_quick.csv  
+  [PASS] comparison_small_cnn_quick.md  
+  [PASS] roc_small_cnn_quick.png  
+  [PASS] det_small_cnn_quick.png  
+  [PASS] split_tables.png  
+  [PASS] shuffled labels -> chance  test AUROC 0.564, allowed 0.5 +/- 0.38 (untrained networks: 0.36, 0.27, 0.66, 0.22, 0.63)
+
+Timings:
+     28.2 s  make_local_sample.py --per-class 200 --synthetic --config /tmp/fresh/config/local.toml
+    108.3 s  shortcut_audit.py --config /tmp/fresh/config/local.toml
+     14.7 s  03_make_spectrograms.py --config /tmp/fresh/config/local.toml
+      3.9 s  04_split_and_balance.py --config /tmp/fresh/config/local.toml
+      4.5 s  05_inspect_dataloaders.py --max-batches 4 --config /tmp/fresh/config/local.toml
+     82.4 s  06_train.py --quick --protocol in_domain --config /tmp/fresh/config/local.toml
+     80.6 s  06_train.py --quick --protocol gen_heldout__gen1 --config /tmp/fresh/config/local.toml
+     66.9 s  06_train.py --quick --protocol cross__synthA__to__synthB --config /tmp/fresh/config/local.toml
+     27.9 s  08_evaluate.py --quick --bootstrap 100 --config /tmp/fresh/config/local.toml
+     90.1 s  06_train.py --quick --protocol in_domain --shuffle-labels --config /tmp/fresh/config/local.toml
+      8.6 s  08_evaluate.py --quick --include-shuffled --runs *shuffled* --bootstrap 0 --name sanity --config /tmp/fresh/config/local.toml
+  total 544 s
+
+All checks passed. NOTE: quick-check / synthetic numbers prove that the pipeline runs end to end. They say NOTHING about real detection performance.
+EXIT=0
