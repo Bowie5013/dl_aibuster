@@ -174,9 +174,10 @@ def stratified_files(meta: pd.DataFrame, max_files: int, seed: int) -> pd.DataFr
     if len(meta) <= max_files:
         return meta
     frac = max_files / len(meta)
-    return (meta.groupby(["dataset", "generator"], group_keys=False)
-            .apply(lambda g: g.sample(n=max(1, int(math.ceil(len(g) * frac))), random_state=seed))
-            .reset_index(drop=True))
+    shuffled = meta.sample(frac=1.0, random_state=seed)
+    quota = shuffled.groupby(["dataset", "generator"])["track_id"].transform(
+        lambda g: max(1, int(math.ceil(len(g) * frac))))
+    return shuffled[shuffled.groupby(["dataset", "generator"]).cumcount() < quota].reset_index(drop=True)
 
 
 def plot_mean_spectra(feat: pd.DataFrame, specs: np.ndarray, stage: str, out: Path) -> None:

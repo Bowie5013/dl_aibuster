@@ -82,6 +82,7 @@ train_crop_s = 0.0           # random sub-crop during training (0 = full 10 s); 
 freq_mask = 0                # SpecAugment max widths (bins / frames), train only
 time_mask = 0
 resnet_mode = "frozen"       # frozen | full
+resnet_pretrained = true     # false = random init (only to smoke-test the code without the weights file)
 
 [quick]
 train_subset = 128           # excerpts (CPU cost ~0.2 s per excerpt per epoch on 2 cores)

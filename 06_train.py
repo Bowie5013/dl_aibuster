@@ -103,7 +103,10 @@ def train_run(cfg, protocol: str, model_name: str, quick: bool, shuffle_labels: 
     if weights:
         weights = {int(k): float(v) for k, v in weights.items()}
     model = build_model(tr.model, dropout=float(tr.dropout), resnet_mode=tr.resnet_mode,
-                        resnet_weights=paths.weights_resnet18 if tr.model == "resnet18" else None).to(device)
+                        resnet_weights=paths.weights_resnet18 if (tr.model == "resnet18" and tr.resnet_pretrained) else None
+                        ).to(device)
+    if tr.model == "resnet18" and not tr.resnet_pretrained:
+        log("WARNING: resnet18 with RANDOM weights (train.resnet_pretrained = false): code check only")
     optimizer = make_optimizer(tr.optimizer, model.parameters(), float(tr.lr), float(tr.weight_decay))
     name = run_name(tr.model, protocol, quick, shuffle_labels, tag)
     x0 = train_ds[0][0]
