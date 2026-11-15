@@ -1,0 +1,19 @@
+# Local (laptop) environment. Exact versions this repo was tested with on 2026-11-15
+# (Python 3.13, CPU). Older versions within the same major series should work; the
+# minimums the code relies on are in brackets.
+#   python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+# On a laptop without a GPU, install the CPU wheel of torch first to save ~3 GB:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0          # [>=2.4]  cluster: PyTorch-bundle/2.9.1 module (do NOT pip install it there)
+torchvision==0.29.2    # [>=0.19] only for the ResNet18 option; cluster: check it is in the bundle (01)
+numpy==2.5.3           # [>=1.26]
+scipy==1.18.1          # [>=1.11] resampling, filters
+pandas==3.0.5          # [>=2.1]
+scikit-learn==1.9.1    # [>=1.3]  ROC/AUROC, shortcut baseline
+soundfile==0.14.0      # [>=0.12, libsndfile >=1.1 for MP3]  the ONLY audio reader
+matplotlib==3.11.2     # [>=3.8]  cluster: matplotlib/3.10.3 module
+tqdm==4.70.1           # optional progress bars; cluster: tqdm module
+pyloudnorm==0.2.0      # optional: LUFS in the audit / loudness = "lufs"
+pyarrow==26.0.1        # optional: 00a --inspect and 00c on parquet datasets
+jinja2>=3.1            # optional: LaTeX table in 08
+pytest==9.1.1          # tests

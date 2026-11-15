@@ -43,7 +43,7 @@ def main():
     print_header(f"Step 01: environment ({cfg['_profile']})")
     record("INFO", "python", f"{sys.version.split()[0]} on {platform.node()} ({platform.system()})")
     if sys.version_info < (3, 11):
-        record("FAIL", "python >= 3.11", "tomllib (config loading) needs Python 3.11+")
+        record("WARN", "python >= 3.11", "no tomllib: python -m pip install --user tomli")
 
     on_cluster = "VSC_DATA" in os.environ
     if on_cluster:

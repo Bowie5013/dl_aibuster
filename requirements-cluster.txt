@@ -1,0 +1,12 @@
+# wICE: install ON A LOGIN NODE, with the modules of slurm/modules.sh loaded:
+#   python -m pip install --user -r requirements-cluster.txt
+# torch, numpy, matplotlib, tqdm come from the modules: never pip-install them here
+# (a --user numpy/torch shadows the module and breaks CUDA builds).
+# Check afterwards: python 01_check_environment.py --config config/wice.toml
+scikit-learn           # pulls scipy if the bundle lacks it
+soundfile              # wheel bundles its own libsndfile (>= 1.1 -> MP3): 01 confirms MP3 decoding
+pandas                 # skip if 'python -c "import pandas"' already works with the modules loaded
+pyloudnorm
+pyarrow
+jinja2
+pytest

@@ -217,8 +217,11 @@ def main():
     md = ["| " + " | ".join(show.columns) + " |", "|" + "---|" * len(show.columns)]
     md += ["| " + " | ".join(fmt(v) for v in r) + " |" for r in show.itertuples(index=False)]
     (paths.results / f"comparison_{model_name}{suffix}.md").write_text("\n".join(md) + "\n")
-    (paths.results / f"comparison_{model_name}{suffix}.tex").write_text(
-        show.to_latex(index=False, float_format="%.3f", caption=f"Test results, {model_name}", label=f"tab:{model_name}"))
+    try:  # DataFrame.to_latex needs jinja2, which the cluster modules may not have
+        (paths.results / f"comparison_{model_name}{suffix}.tex").write_text(
+            show.to_latex(index=False, float_format="%.3f", caption=f"Test results, {model_name}", label=f"tab:{model_name}"))
+    except ImportError as e:
+        print(f"no .tex table ({e}); python -m pip install --user jinja2 to get it")
     plot_curves(curves, model_name, paths, suffix)
     if gen_tables:
         allg = pd.concat(gen_tables)

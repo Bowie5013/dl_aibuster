@@ -9,7 +9,7 @@ to processed/, artifacts/ or plots/. Nothing is kept in memory between scripts.
 Config: config/default.toml holds every setting. A profile (config/local.toml,
 config/wice.toml) overrides only paths/device/quick-check values. Select it with
 --config or the AIMUSIC_CONFIG environment variable. TOML is read with the
-standard-library tomllib (Python >= 3.11), so no extra package is needed.
+standard-library tomllib (Python >= 3.11; tomli on older Pythons).
 """
 
 from __future__ import annotations
@@ -20,7 +20,11 @@ import json
 import os
 import random
 import sys
-import tomllib
+
+try:
+    import tomllib  # Python >= 3.11
+except ImportError:  # older Python: python -m pip install --user tomli
+    import tomli as tomllib
 from pathlib import Path
 
 import numpy as np
