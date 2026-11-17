@@ -17,27 +17,27 @@
 #   bash 00_download_and_upload.sh verify DIR      # sha256sum -c after a copy/upload
 #
 # From your laptop (local files -> cluster), any of:
-#   rsync -avP --partial data_local/FakeMusicCaps/ vscXXXXX@login.hpc.kuleuven.be:/scratch/leuven/XXX/vscXXXXX/aimusic/raw/FakeMusicCaps/
+#   rsync -avP --partial data_local/FakeMusicCaps/ vscXXXXX@login.hpc.kuleuven.be:/scratch/leuven/XXX/vscXXXXX/dl_aibuster/raw/FakeMusicCaps/
 #     (host name: check the VSC docs / lab 0 guide; use your own VSC id and $VSC_SCRATCH path)
-#   FileZilla: SFTP to the same host with your VSC key; drag folders into $VSC_SCRATCH/aimusic/raw
+#   FileZilla: SFTP to the same host with your VSC key; drag folders into $VSC_SCRATCH/dl_aibuster/raw
 #   OnDemand (https://ondemand.hpc.kuleuven.be/): Files -> $VSC_SCRATCH -> Upload (fine for small files only)
 # Upload zips, not 30k loose files, then unzip on the cluster; run 'verify' afterwards.
 #
 # Directory layout (matches config/wice.toml):
-#   $VSC_DATA/aimusic/            this repo (code, configs, docs)
-#   $VSC_DATA/aimusic/weights/    resnet18-f37072fd.pth
-#   $VSC_DATA/aimusic/artifacts/  models, histories, results   (backed up)
-#   $VSC_DATA/aimusic/plots/
-#   $VSC_SCRATCH/aimusic/raw/     FakeMusicCaps/ fma_small/ fma_metadata/ song_describer/ MusicCaps_human/ ai_music_large/
-#   $VSC_SCRATCH/aimusic/downloads/   zips (delete after verify + unzip)
-#   $VSC_SCRATCH/aimusic/processed/   metadata.csv, features/<tag>/shard_*.npy, splits/
+#   $VSC_DATA/dl_aibuster/            this repo (code, configs, docs)
+#   $VSC_DATA/dl_aibuster/weights/    resnet18-f37072fd.pth
+#   $VSC_DATA/dl_aibuster/artifacts/  models, histories, results   (backed up)
+#   $VSC_DATA/dl_aibuster/plots/
+#   $VSC_SCRATCH/dl_aibuster/raw/     FakeMusicCaps/ fma_small/ fma_metadata/ song_describer/ MusicCaps_human/ ai_music_large/
+#   $VSC_SCRATCH/dl_aibuster/downloads/   zips (delete after verify + unzip)
+#   $VSC_SCRATCH/dl_aibuster/processed/   metadata.csv, features/<tag>/shard_*.npy, splits/
 # Copy final models/results from scratch to $VSC_DATA: scratch is cleaned after some time.
 
 set -euo pipefail
 
-RAW="${VSC_SCRATCH:?run on the cluster (VSC_SCRATCH unset)}/aimusic/raw"
-DL="$VSC_SCRATCH/aimusic/downloads"
-WEIGHTS="$VSC_DATA/aimusic/weights"
+RAW="${VSC_SCRATCH:?run on the cluster (VSC_SCRATCH unset)}/dl_aibuster/raw"
+DL="$VSC_SCRATCH/dl_aibuster/downloads"
+WEIGHTS="$VSC_DATA/dl_aibuster/weights"
 
 need_space() {  # need_space GB
     local free
@@ -48,8 +48,8 @@ need_space() {  # need_space GB
 
 case "${1:-help}" in
 layout)
-    mkdir -p "$RAW" "$DL" "$WEIGHTS" "$VSC_SCRATCH/aimusic/processed" "$VSC_DATA/aimusic/artifacts" "$VSC_DATA/aimusic/plots"
-    echo "created layout under $VSC_SCRATCH/aimusic and $VSC_DATA/aimusic"
+    mkdir -p "$RAW" "$DL" "$WEIGHTS" "$VSC_SCRATCH/dl_aibuster/processed" "$VSC_DATA/dl_aibuster/artifacts" "$VSC_DATA/dl_aibuster/plots"
+    echo "created layout under $VSC_SCRATCH/dl_aibuster and $VSC_DATA/dl_aibuster"
     ;;
 weights)
     mkdir -p "$WEIGHTS"

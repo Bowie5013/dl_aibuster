@@ -6,13 +6,13 @@
 #SBATCH --gres=gpu:1
 #SBATCH --mem=48G
 #SBATCH --time=04:00:00
-#SBATCH --job-name=aimusic_train
+#SBATCH --job-name=dl_aibuster_train
 #SBATCH --output=slurm/logs/%x_%A_%a.out
 #SBATCH --error=slurm/logs/%x_%A_%a.err
 #
 # Full training on one protocol, or on every protocol as a job array.
 #   one protocol:   sbatch --export=ALL,PROTOCOL=in_domain,MODEL=small_cnn slurm/train_gpu.slurm
-#   all protocols:  ls $VSC_SCRATCH/aimusic/processed/splits > slurm/protocols.txt
+#   all protocols:  ls $VSC_SCRATCH/dl_aibuster/processed/splits > slurm/protocols.txt
 #                   sbatch --array=0-$(( $(wc -l < slurm/protocols.txt) - 1 )) slurm/train_gpu.slurm
 # Run slurm/quickcheck_gpu_debug.slurm once first. Estimated time: SmallCNN ~0.9 GMAC per 10 s excerpt;
 # on an A100 data loading usually dominates: check epoch_time_s in the history after the first job.

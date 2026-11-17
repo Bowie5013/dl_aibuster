@@ -29,7 +29,7 @@ chance). **Its numbers prove the pipeline, not detection performance.**
 | Phase 0 | `pytest` | leakage tests (`tests/test_splits.py`), model tests | |
 | Phase 0 | `shortcut_audit.py` | cheap-feature AUROCs raw vs normalized, shortcut baseline | `artifacts/shortcut_audit/`, `plots/shortcut_*.png` |
 | Phase 0 | `run_local_baseline.py` | all of the below in quick-check mode + sanity checks | |
-| 00 | `00_download_and_upload.sh` | login-node downloads, rsync/FileZilla/OnDemand, checksums | `$VSC_SCRATCH/aimusic/raw` |
+| 00 | `00_download_and_upload.sh` | login-node downloads, rsync/FileZilla/OnDemand, checksums | `$VSC_SCRATCH/dl_aibuster/raw` |
 | 00b/c | `00b_build_index.py`, `00c_extract_hf_parquet.py` | full metadata index; parquet -> audio + manifest | `processed/metadata.csv` |
 | 01 | `01_check_environment.py` | modules, packages, GPU, soundfile MP3, ffmpeg, torchvision, weights, paths | `artifacts/environment.json` |
 | 02 | `02_explore_data.py` | counts, durations, sample rates, formats, loudness | `artifacts/explore/`, `plots/explore_*.png` |
@@ -43,14 +43,14 @@ chance). **Its numbers prove the pipeline, not detection performance.**
 
 ### On wICE
 ```bash
-cd $VSC_DATA && git clone <repo> aimusic && cd aimusic && mkdir -p slurm/logs
+cd $VSC_DATA && git clone <repo> dl_aibuster && cd dl_aibuster && mkdir -p slurm/logs
 source slurm/modules.sh && python -m pip install --user -r requirements-cluster.txt   # login node, once
 bash 00_download_and_upload.sh layout && bash 00_download_and_upload.sh weights
 bash 00_download_and_upload.sh fakemusiccaps   # + a human set: fma_small / song_describer
 python 01_check_environment.py
 sbatch slurm/preprocess_cpu.slurm              # 00b, 02, audit, 03, 04, 05
 sbatch slurm/quickcheck_gpu_debug.slurm        # 15 min GPU check
-ls $VSC_SCRATCH/aimusic/processed/splits > slurm/protocols.txt
+ls $VSC_SCRATCH/dl_aibuster/processed/splits > slurm/protocols.txt
 sbatch --array=0-$(( $(wc -l < slurm/protocols.txt) - 1 )) slurm/train_gpu.slurm
 sbatch --export=ALL,MODEL=small_cnn slurm/evaluate_gpu.slurm
 ```

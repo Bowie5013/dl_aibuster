@@ -3,9 +3,9 @@ Step 00c - Extract audio from Hugging Face parquet files (e.g. SleepyJesse/ai_mu
 into normal audio files + a manifest.csv that datasets.index_manifest reads.
 
 The schema of that dataset is not documented (see docs/dataset_audit.md), so first:
-  python 00c_extract_hf_parquet.py --src $VSC_SCRATCH/aimusic/raw/ai_music_large_hf --schema
+  python 00c_extract_hf_parquet.py --src $VSC_SCRATCH/dl_aibuster/raw/ai_music_large_hf --schema
 then, with the column names you saw:
-  python 00c_extract_hf_parquet.py --src ... --out $VSC_SCRATCH/aimusic/raw/ai_music_large \
+  python 00c_extract_hf_parquet.py --src ... --out $VSC_SCRATCH/dl_aibuster/raw/ai_music_large \
       --label-col label --label-map "ai=1,human=0" [--source-col source] [--id-col id]
 
 Audio column: a struct with 'bytes' (+ optional 'path'), detected automatically.

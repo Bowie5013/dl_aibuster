@@ -6,13 +6,13 @@
 #SBATCH --gres=gpu:1
 #SBATCH --mem=32G
 #SBATCH --time=00:59:00
-#SBATCH --job-name=aimusic_eval
+#SBATCH --job-name=dl_aibuster_eval
 #SBATCH --output=slurm/logs/%x_%j.out
 #SBATCH --error=slurm/logs/%x_%j.err
 #
 # Test-set evaluation of every full run of MODEL (all protocols), with 1000 bootstrap resamples.
 #   sbatch --export=ALL,MODEL=small_cnn slurm/evaluate_gpu.slurm
-# Results land in $VSC_DATA/aimusic/artifacts/results (backed up) and $VSC_DATA/aimusic/plots.
+# Results land in $VSC_DATA/dl_aibuster/artifacts/results (backed up) and $VSC_DATA/dl_aibuster/plots.
 
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"

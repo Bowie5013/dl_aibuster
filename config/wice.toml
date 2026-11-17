@@ -2,12 +2,12 @@
 # Only paths, device and run-size values differ from default.toml.
 
 [paths]
-data_root = "$VSC_SCRATCH/aimusic/raw"
-metadata_csv = "$VSC_SCRATCH/aimusic/processed/metadata.csv"
-processed_dir = "$VSC_SCRATCH/aimusic/processed"
-artifacts_dir = "$VSC_DATA/aimusic/artifacts"
-plots_dir = "$VSC_DATA/aimusic/plots"
-weights_resnet18 = "$VSC_DATA/aimusic/weights/resnet18-f37072fd.pth"
+data_root = "$VSC_SCRATCH/dl_aibuster/raw"
+metadata_csv = "$VSC_SCRATCH/dl_aibuster/processed/metadata.csv"
+processed_dir = "$VSC_SCRATCH/dl_aibuster/processed"
+artifacts_dir = "$VSC_DATA/dl_aibuster/artifacts"
+plots_dir = "$VSC_DATA/dl_aibuster/plots"
+weights_resnet18 = "$VSC_DATA/dl_aibuster/weights/resnet18-f37072fd.pth"
 
 [runtime]
 device = "cuda"
