@@ -258,7 +258,11 @@ def main():
     for stage, scfg in stages.items():
         rows, specs = [], []
         for r in tqdm(list(meta.itertuples(index=False)), desc=stage, unit="file"):
-            f, s = file_features(r.path, scfg, "raw" if stage == "raw" else "norm")
+            try:
+                f, s = file_features(r.path, scfg, "raw" if stage == "raw" else "norm")
+            except Exception as e:  # one undecodable file must not kill the audit
+                print(f"SKIPPED {r.path}: {type(e).__name__}: {e}", flush=True)
+                continue
             rows.append({"track_id": r.track_id, "group_id": r.group_id, "label": r.label,
                          "generator": r.generator, "dataset": r.dataset, **f})
             specs.append(s)
