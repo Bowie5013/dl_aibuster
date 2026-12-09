@@ -208,6 +208,9 @@ def normalize_waveform(x: np.ndarray, sr: int, cfg) -> tuple[np.ndarray, int]:
     y = to_mono(x)
     y = resample(y, sr, target_sr)
     y = lowpass(y, target_sr, float(norm.lowpass_hz))
+    if bool(getattr(norm, "trim_silence", False)):
+        y = trim_silence(y, target_sr, float(getattr(norm, "trim_db", -50.0)),
+                          edges=str(getattr(norm, "trim_edges", "lead")))
     y = codec_roundtrip(y, target_sr, norm.codec_roundtrip, int(norm.codec_bitrate_kbps), norm.codec_backend)
     y = normalize_loudness(y, target_sr, norm.loudness, float(norm.target_db))
     return y, target_sr
@@ -254,6 +257,24 @@ def silence_edges(x: np.ndarray, sr: int, thresh_db: float = -50.0, frame_s: flo
     if loud.size == 0:
         return len(x) / sr, len(x) / sr
     return loud[0] * n / sr, (m - 1 - loud[-1]) * n / sr
+
+
+def trim_silence(x: np.ndarray, sr: int, thresh_db: float = -50.0, frame_s: float = 0.02,
+                 edges: str = "lead") -> np.ndarray:
+    """Cut leading (edges="lead") or leading+trailing (edges="both") frames below thresh_db dBFS.
+
+    "lead" is the default: trimming the tail shortens generated 10 s clips, which are then zero-padded
+    or dropped, creating new length/trailing-silence cues that only the AI class has.
+
+    Applied to every file of both classes so intro silence/fade-in (human tracks) and the
+    abrupt start of generated clips cannot be used as a shortcut. All-silent input is returned unchanged.
+    """
+    lead, trail = silence_edges(x, sr, thresh_db, frame_s)
+    start = int(round(lead * sr))
+    end = len(x) - (int(round(trail * sr)) if edges == "both" else 0)
+    if end - start < int(frame_s * sr):
+        return x
+    return x[start:end]
 
 
 def clipping_fraction(x: np.ndarray, level: float = 0.999) -> float:

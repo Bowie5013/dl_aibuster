@@ -39,6 +39,9 @@ min_excerpt_fraction = 0.9   # last excerpt kept (zero-padded) only if >= 90 % l
 loudness = "rms"             # none | rms | lufs (lufs needs pyloudnorm)
 target_db = -20.0
 lowpass_hz = 7500.0          # common bandwidth for every source (0 = off)
+trim_silence = true           # cut leading/trailing silence from every file (removes the lead_silence shortcut)
+trim_edges = "lead"          # lead | both (both shortens AI clips and creates a length cue)
+trim_db = -50.0              # silence threshold in dBFS (frames of 20 ms)
 codec_roundtrip = "none"     # none | mp3 (soundfile MP3 if supported, else ffmpeg, else error)
 codec_bitrate_kbps = 128
 codec_backend = "auto"       # auto | soundfile | ffmpeg
