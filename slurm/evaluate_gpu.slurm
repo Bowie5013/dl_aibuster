@@ -17,4 +17,6 @@
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source slurm/modules.sh
-python 08_evaluate.py --model "${MODEL:-small_cnn}" --bootstrap 1000
+# Optional: RUNS (glob over run names) and NAME (suffix of the comparison files), e.g.
+#   RUNS='*lr3e-4_seed*' NAME=lr3e-4 sbatch slurm/evaluate_gpu.slurm
+python 08_evaluate.py --model "${MODEL:-small_cnn}" --bootstrap 1000 --runs "${RUNS:-*}" --name "${NAME:-}"

@@ -136,6 +136,26 @@ def plot_per_generator(table: pd.DataFrame, model: str, paths, suffix: str):
     plt.close()
 
 
+def markdown_table(df: pd.DataFrame) -> str:
+    fmt = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v)  # noqa: E731
+    md = ["| " + " | ".join(df.columns) + " |", "|" + "---|" * len(df.columns)]
+    md += ["| " + " | ".join(fmt(v) for v in r) + " |" for r in df.itertuples(index=False)]
+    return "\n".join(md) + "\n"
+
+
+def seed_summary(comp: pd.DataFrame) -> pd.DataFrame:
+    """One row per (protocol, split): 'mean +/- std (n runs)' of each metric over the runs (seeds)."""
+    metric_cols = ["EER", "AUROC", "BalAcc@valthr", "track_EER"]
+    rows = []
+    for (protocol, split), g in comp.groupby(["protocol", "split"], sort=True):
+        row = {"protocol": protocol, "split": split, "runs": len(g)}
+        for c in metric_cols:
+            v = g[c].astype(float)
+            row[c] = f"{v.mean():.3f} +/- {v.std(ddof=1):.3f}" if len(v) > 1 else f"{v.mean():.3f}"
+        rows.append(row)
+    return pd.DataFrame(rows, columns=["protocol", "split", "runs"] + metric_cols)
+
+
 def main():
     p = base_argparser(__doc__.splitlines()[1])
     p.add_argument("--model", default=None, help="evaluate runs of this model (default train.model)")
@@ -212,11 +232,15 @@ def main():
     suffix = ("_quick" if args.quick else "") + (f"_{args.name}" if args.name else "")
     comp = pd.DataFrame(rows)
     comp.to_csv(paths.results / f"comparison_{model_name}{suffix}.csv", index=False)
-    show = comp[["protocol", "split", "n_excerpts", "EER", "AUROC", "BalAcc@valthr", "track_EER"]].copy()
-    fmt = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v)  # noqa: E731
-    md = ["| " + " | ".join(show.columns) + " |", "|" + "---|" * len(show.columns)]
-    md += ["| " + " | ".join(fmt(v) for v in r) + " |" for r in show.itertuples(index=False)]
-    (paths.results / f"comparison_{model_name}{suffix}.md").write_text("\n".join(md) + "\n")
+    several = comp.duplicated(["protocol", "split"]).any()  # e.g. several seeds per protocol
+    cols = (["run"] if several else []) + ["protocol", "split", "n_excerpts", "EER", "AUROC", "BalAcc@valthr", "track_EER"]
+    show = comp[cols].copy()
+    (paths.results / f"comparison_{model_name}{suffix}.md").write_text(markdown_table(show))
+    if several:
+        summ = seed_summary(comp)
+        summ.to_csv(paths.results / f"summary_{model_name}{suffix}.csv", index=False)
+        (paths.results / f"summary_{model_name}{suffix}.md").write_text(markdown_table(summ))
+        print(f"\nMean +/- std over runs per protocol and split:\n{markdown_table(summ)}")
     try:  # DataFrame.to_latex needs jinja2, which the cluster modules may not have
         (paths.results / f"comparison_{model_name}{suffix}.tex").write_text(
             show.to_latex(index=False, float_format="%.3f", caption=f"Test results, {model_name}", label=f"tab:{model_name}"))
