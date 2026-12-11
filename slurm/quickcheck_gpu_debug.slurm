@@ -1,7 +1,7 @@
 #!/bin/bash -l
 #SBATCH --account=lp_deeplearning_gt_2026b
 #SBATCH --clusters=wice
-#SBATCH --partition=gpu_a100_debug
+#SBATCH --partition=gpu_p100_debug
 #SBATCH --nodes=1 --ntasks=1 --cpus-per-task=4
 #SBATCH --gres=gpu:1
 #SBATCH --mem=16G

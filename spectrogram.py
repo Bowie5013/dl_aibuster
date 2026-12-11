@@ -5,8 +5,10 @@ train-only normalizer.
 
 Storage: features live in processed/features/<tag>/shard_XXXXX.npy, each an array
 (N, F, T) in float16, plus index.csv (one row per excerpt). A few hundred large
-files instead of tens of thousands of small ones keeps Lustre happy, and np.load
-with mmap_mode='r' reads single excerpts without loading a whole shard.
+files instead of tens of thousands of small ones keeps Lustre happy. FeatureStore
+reads one excerpt with a single positioned read (seek + readinto) instead of a memmap:
+same bytes, but one request to the file system instead of ~130 page faults, which
+is much faster on Lustre (read_mode="mmap" keeps the old path for comparison).
 The tag is a hash of every setting that changes the features, so a tuning trial
 with another n_fft/hop gets its own folder instead of silently reusing old ones.
 """
@@ -144,16 +146,21 @@ class ShardWriter:
 class FeatureStore:
     """Read-only access to a feature folder written by step 03."""
 
-    def __init__(self, feature_dir: Path):
+    def __init__(self, feature_dir: Path, read_mode: str = "read"):
         import pandas as pd
+        if read_mode not in ("read", "mmap"):
+            raise ValueError(f"read_mode must be 'read' or 'mmap', got {read_mode!r}")
         self.dir = Path(feature_dir)
+        self.read_mode = read_mode
         index_path = self.dir / "index.csv"
         if not index_path.exists():
             raise FileNotFoundError(f"{index_path} not found. Run 03_make_spectrograms.py first.")
         self.index = pd.read_csv(index_path, dtype={"track_id": str, "group_id": str,
                                                     "excerpt_id": str, "generator": str, "dataset": str})
         self._pos = {eid: i for i, eid in enumerate(self.index["excerpt_id"])}
+        self._loc = list(zip(self.index["shard"].astype(str), self.index["row"].astype(int)))
         self._shards: dict[str, np.ndarray] = {}
+        self._files: dict[str, tuple] = {}
         meta_path = self.dir / "features.json"
         self.meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
 
@@ -162,13 +169,34 @@ class FeatureStore:
             self._shards[name] = np.load(self.dir / name, mmap_mode="r")
         return self._shards[name]
 
-    def get(self, excerpt_id: str) -> np.ndarray:
-        r = self.index.iloc[self._pos[excerpt_id]]
-        return np.asarray(self._shard(r["shard"])[int(r["row"])], dtype=np.float32)
+    def _file(self, name: str) -> tuple:
+        """(open file, data offset, row shape, dtype) of a shard, from its .npy header."""
+        if name not in self._files:
+            f = open(self.dir / name, "rb")
+            version = np.lib.format.read_magic(f)
+            read_header = (np.lib.format.read_array_header_1_0 if version == (1, 0)
+                           else np.lib.format.read_array_header_2_0)
+            shape, fortran, dtype = read_header(f)
+            if fortran:
+                raise ValueError(f"{name}: Fortran-ordered shard, rewrite it with step 03")
+            self._files[name] = (f, f.tell(), tuple(shape[1:]), np.dtype(dtype))
+        return self._files[name]
 
-    def __getstate__(self):  # do not pickle open memmaps into worker processes
+    def get(self, excerpt_id: str) -> np.ndarray:
+        name, row = self._loc[self._pos[excerpt_id]]
+        if self.read_mode == "mmap":
+            return np.asarray(self._shard(name)[row], dtype=np.float32)
+        f, offset, shape, dtype = self._file(name)
+        out = np.empty(shape, dtype=dtype)
+        f.seek(offset + row * out.nbytes)
+        if f.readinto(memoryview(out).cast("B")) != out.nbytes:
+            raise IOError(f"{name}: short read at row {row}")
+        return out.astype(np.float32)
+
+    def __getstate__(self):  # do not pickle open memmaps/files into worker processes
         state = self.__dict__.copy()
         state["_shards"] = {}
+        state["_files"] = {}
         return state
 
 

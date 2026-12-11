@@ -1,11 +1,11 @@
 #!/bin/bash -l
 #SBATCH --account=lp_deeplearning_gt_2026b
 #SBATCH --clusters=wice
-#SBATCH --partition=gpu_a100
-#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=8
+#SBATCH --partition=gpu_p100
+#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=4
 #SBATCH --gres=gpu:1
-#SBATCH --mem=48G
-#SBATCH --time=04:00:00
+#SBATCH --mem=24G
+#SBATCH --time=01:30:00
 #SBATCH --job-name=dl_aibuster_train
 #SBATCH --output=slurm/logs/%x_%A_%a.out
 #SBATCH --error=slurm/logs/%x_%A_%a.err
@@ -19,8 +19,11 @@
 #   -> 06_train.py ... --set project.seed=1 --set train.lr=3e-4 --set train.patience=10 --tag lr3e-4_seed1
 #   SETS is space-separated section.key=value pairs; TAG and SEED end up in the run name, so runs
 #   with different seeds/settings never overwrite each other's checkpoints.
-# Run slurm/quickcheck_gpu_debug.slurm once first. Estimated time: SmallCNN ~0.9 GMAC per 10 s excerpt;
-# on an A100 data loading usually dominates: check epoch_time_s in the history after the first job.
+# Run slurm/quickcheck_gpu_debug.slurm once first. Measured: ~64 s/epoch on an A100 with 6 workers,
+# data loading bound, runs of 12-24 min. The short --time is on purpose: short jobs get backfilled
+# into gaps in the queue far sooner (40 epochs x ~100 s worst case still fits in 1h30).
+# P100 by default (course request); A100 if you are told otherwise: --partition=gpu_a100.
+# DataLoader workers follow --cpus-per-task (asking more CPUs = faster loading); SETS can override.
 
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
@@ -31,7 +34,7 @@ if [[ -n "${SLURM_ARRAY_TASK_ID:-}" && -z "${PROTOCOL:-}" ]]; then
 fi
 PROTOCOL="${PROTOCOL:-in_domain}"
 
-EXTRA=()
+EXTRA=(--set "runtime.num_workers=${SLURM_CPUS_PER_TASK:-4}")
 for kv in ${SETS:-}; do EXTRA+=(--set "$kv"); done
 RUN_TAG="${TAG:-}"
 if [[ -n "${SEED:-}" ]]; then
