@@ -1,10 +1,10 @@
 #!/bin/bash -l
 #SBATCH --account=lp_deeplearning_gt_2026b
 #SBATCH --clusters=wice
-#SBATCH --partition=gpu_p100
-#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=4
+#SBATCH --partition=gpu_a100
+#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=8
 #SBATCH --gres=gpu:1
-#SBATCH --mem=24G
+#SBATCH --mem=48G
 #SBATCH --time=01:30:00
 #SBATCH --job-name=dl_aibuster_train
 #SBATCH --output=slurm/logs/%x_%A_%a.out
@@ -22,7 +22,8 @@
 # Run slurm/quickcheck_gpu_debug.slurm once first. Measured: ~64 s/epoch on an A100 with 6 workers,
 # data loading bound, runs of 12-24 min. The short --time is on purpose: short jobs get backfilled
 # into gaps in the queue far sooner (40 epochs x ~100 s worst case still fits in 1h30).
-# P100 by default (course request); A100 if you are told otherwise: --partition=gpu_a100.
+# Not on P100: the gpu_p100 software stack only has PyTorch 1.12 / Python 3.9 (no tomllib,
+# no torch.amp.GradScaler), and PyTorch 2.8+ CUDA 12.8 builds no longer support Pascal GPUs.
 # DataLoader workers follow --cpus-per-task (asking more CPUs = faster loading); SETS can override.
 
 set -euo pipefail
