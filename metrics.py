@@ -4,6 +4,9 @@ Detection metrics. Convention everywhere: label 1 = AI (positive), score = P(AI)
 EER is computed from the ROC curve (point where FPR = FNR, linear interpolation).
 Balanced accuracy is reported at a fixed threshold 0.5 and at the threshold chosen
 on VALIDATION (the val EER threshold), which is the honest operating point for test.
+threshold_at_fpr gives a second honest operating point: a fixed false-alarm rate on
+HUMAN validation clips, which transfers to unseen generators (the val EER threshold
+depends on the generators in validation).
 """
 
 from __future__ import annotations
@@ -57,6 +60,29 @@ def balanced_accuracy(y, s, threshold: float = 0.5) -> float:
     cm = confusion(y, s, threshold)
     rec = [cm[i, i] / cm[i].sum() for i in range(2) if cm[i].sum() > 0]
     return float(np.mean(rec)) if rec else float("nan")
+
+
+def threshold_at_fpr(human_scores, target_fpr: float) -> float:
+    """Threshold t such that at most target_fpr of these HUMAN scores satisfy score >= t.
+
+    Fitted on human validation clips only, so it does not depend on which AI generators are in
+    validation: the human class is the same in every protocol, unlike the val EER threshold.
+    """
+    h = np.sort(np.asarray(human_scores, dtype=float))[::-1]
+    if h.size == 0:
+        raise ValueError("no human scores to fit a threshold on")
+    if not 0.0 <= target_fpr < 1.0:
+        raise ValueError("target_fpr must be in [0, 1)")
+    k = int(np.floor(target_fpr * h.size))  # at most k human scores may lie at or above t
+    return float(np.nextafter(h[k], np.inf))  # strictly above the (k+1)-th largest: ties stay below
+
+
+def at_threshold(y, s, threshold: float) -> dict:
+    """Detection rate (TPR on AI), false-alarm rate (FPR on human) and balanced accuracy at one threshold."""
+    cm = confusion(y, s, threshold)
+    tpr = cm[1, 1] / cm[1].sum() if cm[1].sum() else float("nan")
+    fpr = cm[0, 1] / cm[0].sum() if cm[0].sum() else float("nan")
+    return {"tpr": float(tpr), "fpr": float(fpr), "bal_acc": balanced_accuracy(y, s, threshold)}
 
 
 def all_metrics(y, s, threshold: float | None = None) -> dict:

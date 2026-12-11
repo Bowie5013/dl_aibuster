@@ -7,6 +7,12 @@ threshold) for balanced accuracy and the confusion matrix. Reported at excerpt l
 and at track level (mean P(AI) over a track's excerpts), with 95% bootstrap CIs
 over tracks for EER and AUROC.
 
+Second operating point (--human-fpr, default 5%): a threshold fitted on the HUMAN
+validation clips only, so that this fraction of them is flagged as AI. The human class
+is the same in every protocol, so this threshold does not depend on which generators
+were seen; columns TPR@<p>%FPR (AI detected), FPR@<p>%FPR (human false alarms actually
+reached on test, should be close to <p>%) and BalAcc@<p>%FPR.
+
 Output: artifacts/results/<run>/{metrics.json, per_generator.csv, predictions.csv}
         artifacts/results/comparison_<model>[_quick].{csv,md,tex}   (report / poster table)
         plots/roc_<model>.png, plots/det_<model>.png, plots/confusion_<run>.png,
@@ -143,9 +149,9 @@ def markdown_table(df: pd.DataFrame) -> str:
     return "\n".join(md) + "\n"
 
 
-def seed_summary(comp: pd.DataFrame) -> pd.DataFrame:
+def seed_summary(comp: pd.DataFrame, metric_cols: list[str] | None = None) -> pd.DataFrame:
     """One row per (protocol, split): 'mean +/- std (n runs)' of each metric over the runs (seeds)."""
-    metric_cols = ["EER", "AUROC", "BalAcc@valthr", "track_EER"]
+    metric_cols = metric_cols or ["EER", "AUROC", "BalAcc@valthr", "track_EER"]
     rows = []
     for (protocol, split), g in comp.groupby(["protocol", "split"], sort=True):
         row = {"protocol": protocol, "split": split, "runs": len(g)}
@@ -164,8 +170,11 @@ def main():
     p.add_argument("--include-shuffled", action="store_true")
     p.add_argument("--bootstrap", type=int, default=200)
     p.add_argument("--name", default="", help="suffix for the comparison files (e.g. 'sanity')")
+    p.add_argument("--human-fpr", type=float, default=0.05,
+                   help="false-alarm rate on HUMAN val clips that fixes the second threshold (default 0.05)")
     p.add_argument("--set", action="append", help="config override section.key=value")
     args = p.parse_args()
+    hp = f"{100 * args.human_fpr:g}%FPR"  # column suffix, e.g. 'TPR@5%FPR'
     cfg = apply_cli_overrides(load_config(args.config), args.set)
     paths = Paths(cfg).ensure()
     model_name = args.model or cfg.train.model
@@ -199,7 +208,14 @@ def main():
         frames = load_split_frames(paths.splits / protocol)
         out = paths.results / run
         out.mkdir(parents=True, exist_ok=True)
-        res = {"run": run, "protocol": protocol, "val_threshold": thr}
+        val_h = frames["val"][frames["val"]["label"] == 0]
+        if args.quick:
+            val_h = subset(val_h, int(cfg.quick.eval_subset), seed)
+        _, pv, _ = predict(model, make_loader(SpectrogramDataset(store, val_h, norm), int(cfg.train.batch_size),
+                                              False, int(cfg.runtime.num_workers), seed), device, bool(cfg.train.amp))
+        thr_h = metrics.threshold_at_fpr(pv, args.human_fpr)
+        res = {"run": run, "protocol": protocol, "val_threshold": thr,
+               "human_threshold": {"target_fpr": args.human_fpr, "threshold": thr_h, "n_val_human": len(val_h)}}
         preds = []
         for split in ("test", "test_seen"):
             if split not in frames:
@@ -209,8 +225,11 @@ def main():
                                           int(cfg.runtime.num_workers), seed, thr, bool(cfg.train.amp), args.bootstrap)
             pred["split"] = split
             preds.append(pred)
-            res[split] = {"excerpt": ex, "track": tr}
+            hum = metrics.at_threshold(pred["label"], pred["score"], thr_h)
+            res[split] = {"excerpt": ex, "track": tr, "at_human_threshold": hum}
             g = metrics.per_generator(pred, thr)
+            g_h = metrics.per_generator(pred, thr_h)[["generator", "rate_pred_ai"]]
+            g = g.merge(g_h.rename(columns={"rate_pred_ai": f"rate_pred_ai@{hp}"}), on="generator")
             g["run_split"] = f"{protocol}:{split}"
             g.to_csv(out / f"per_generator_{split}.csv", index=False)
             gen_tables.append(g)
@@ -220,12 +239,14 @@ def main():
                          "n_ai": ex["n_ai"], "n_human": ex["n_human"], "EER": ex["eer"],
                          "EER_ci95": ex.get("eer_ci95"), "AUROC": ex["auroc"], "AUROC_ci95": ex.get("auroc_ci95"),
                          "BalAcc@valthr": ex["bal_acc@val_thr"], "BalAcc@0.5": ex["bal_acc@0.5"],
+                         f"TPR@{hp}": hum["tpr"], f"FPR@{hp}": hum["fpr"], f"BalAcc@{hp}": hum["bal_acc"],
                          "track_EER": tr["eer"], "track_AUROC": tr["auroc"]})
             if split == "test":
                 plot_confusion(ex["confusion@val_thr"], f"{run}\nthreshold {thr:.2f} (from val)",
                                paths.plots / f"confusion_{run}.png")
             print(f"{run:55s} {split:9s} n={ex['n']:5d} EER {ex['eer']:.3f} AUROC {ex['auroc']:.3f} "
-                  f"BalAcc@val {ex['bal_acc@val_thr']:.3f} | track EER {tr['eer']:.3f}")
+                  f"BalAcc@val {ex['bal_acc@val_thr']:.3f} | @{hp}: TPR {hum['tpr']:.3f} FPR {hum['fpr']:.3f} "
+                  f"| track EER {tr['eer']:.3f}")
         pd.concat(preds).to_csv(out / "predictions.csv", index=False)
         save_json(res, out / "metrics.json")
 
@@ -233,11 +254,12 @@ def main():
     comp = pd.DataFrame(rows)
     comp.to_csv(paths.results / f"comparison_{model_name}{suffix}.csv", index=False)
     several = comp.duplicated(["protocol", "split"]).any()  # e.g. several seeds per protocol
-    cols = (["run"] if several else []) + ["protocol", "split", "n_excerpts", "EER", "AUROC", "BalAcc@valthr", "track_EER"]
+    metric_cols = ["EER", "AUROC", "BalAcc@valthr", f"TPR@{hp}", f"FPR@{hp}", f"BalAcc@{hp}", "track_EER"]
+    cols = (["run"] if several else []) + ["protocol", "split", "n_excerpts"] + metric_cols
     show = comp[cols].copy()
     (paths.results / f"comparison_{model_name}{suffix}.md").write_text(markdown_table(show))
     if several:
-        summ = seed_summary(comp)
+        summ = seed_summary(comp, metric_cols)
         summ.to_csv(paths.results / f"summary_{model_name}{suffix}.csv", index=False)
         (paths.results / f"summary_{model_name}{suffix}.md").write_text(markdown_table(summ))
         print(f"\nMean +/- std over runs per protocol and split:\n{markdown_table(summ)}")
