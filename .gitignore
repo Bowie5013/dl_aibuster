@@ -3,8 +3,12 @@ processed/
 artifacts/
 plots/
 weights/*.pth
+weights/ast-*/
 __pycache__/
 .pytest_cache/
 *.pyc
 
 .venv/
+data/
+downloads/
+results_*.zip

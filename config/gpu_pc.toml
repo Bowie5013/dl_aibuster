@@ -1,0 +1,18 @@
+# Profile for a single PC with an NVIDIA GPU (e.g. RTX 5060, 8 GB). Everything inside the repo folder:
+#   data/        raw datasets (FakeMusicCaps/, fma_small/, fma_metadata/, song_describer/)
+#   processed/   metadata, features, splits      artifacts/  models, histories, results
+# Use it with:  $env:AIMUSIC_CONFIG = "config/gpu_pc.toml"   (PowerShell, once per terminal)
+#               export AIMUSIC_CONFIG=config/gpu_pc.toml      (Linux)
+# AST runs add the preset:  --config config/gpu_pc.toml,config/ast.toml
+
+[paths]
+data_root = "data"
+metadata_csv = "processed/metadata.csv"
+processed_dir = "processed"
+artifacts_dir = "artifacts"
+plots_dir = "plots"
+
+[runtime]
+device = "cuda"
+num_workers = 6          # lower to 4 if the PC has fewer than 8 CPU cores
+quick_check = false
