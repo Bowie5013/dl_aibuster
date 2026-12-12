@@ -12,6 +12,7 @@ processed_dir = "processed"              # metadata, sharded spectrograms, split
 artifacts_dir = "artifacts"              # models, histories, results, audit tables
 plots_dir = "plots"
 weights_resnet18 = "weights/resnet18-f37072fd.pth"
+weights_ast = "weights/ast-finetuned-audioset-10-10-0.4593"   # folder from 00d_download_ast.py
 
 [runtime]
 device = "auto"          # auto | cpu | cuda
@@ -86,6 +87,9 @@ freq_mask = 0                # SpecAugment max widths (bins / frames), train onl
 time_mask = 0
 resnet_mode = "frozen"       # frozen | full
 resnet_pretrained = true     # false = random init (only to smoke-test the code without the weights file)
+ast_pretrained = true        # AST: false = random init (code check only)
+ast_tiny = false             # AST: random ~2M-param model for CPU code checks (ignores the weights)
+ast_grad_checkpointing = false   # AST: less GPU memory, ~30 % slower (for a 10 GB GPU slice)
 
 [quick]
 train_subset = 128           # excerpts (CPU cost ~0.2 s per excerpt per epoch on 2 cores)

@@ -8,6 +8,7 @@ processed_dir = "$VSC_SCRATCH/dl_aibuster/processed"
 artifacts_dir = "$VSC_DATA/dl_aibuster/artifacts"
 plots_dir = "$VSC_DATA/dl_aibuster/plots"
 weights_resnet18 = "$VSC_DATA/dl_aibuster/weights/resnet18-f37072fd.pth"
+weights_ast = "$VSC_DATA/dl_aibuster/weights/ast-finetuned-audioset-10-10-0.4593"
 
 [runtime]
 device = "cuda"

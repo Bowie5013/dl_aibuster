@@ -10,3 +10,4 @@ pyloudnorm
 pyarrow
 jinja2
 pytest
+transformers           # AST only; weights via 00d_download_ast.py on a login node

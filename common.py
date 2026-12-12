@@ -77,18 +77,25 @@ def _resolve_path(p: str) -> Path:
 
 
 def load_config(profile: str | Path | None = None, overrides: dict | None = None) -> Config:
-    """default.toml, then the profile, then explicit overrides (e.g. from a tuning trial)."""
+    """default.toml, then the profile(s), then explicit overrides (e.g. from a tuning trial).
+
+    Several profiles are merged left to right when separated by commas, e.g.
+    "config/wice.toml,config/ast.toml" (machine profile first, then the model preset).
+    """
     with open(DEFAULT_CONFIG, "rb") as f:
         cfg = tomllib.load(f)
-    profile = Path(profile or DEFAULT_PROFILE)
-    if not profile.is_absolute():
-        profile = (Path.cwd() / profile) if (Path.cwd() / profile).exists() else ROOT / profile
-    if profile.resolve() != DEFAULT_CONFIG.resolve():
-        with open(profile, "rb") as f:
-            cfg = _deep_merge(cfg, tomllib.load(f))
+    used = []
+    for item in str(profile or DEFAULT_PROFILE).split(","):
+        prof = Path(item.strip())
+        if not prof.is_absolute():
+            prof = (Path.cwd() / prof) if (Path.cwd() / prof).exists() else ROOT / prof
+        if prof.resolve() != DEFAULT_CONFIG.resolve():
+            with open(prof, "rb") as f:
+                cfg = _deep_merge(cfg, tomllib.load(f))
+        used.append(str(prof))
     if overrides:
         cfg = _deep_merge(cfg, overrides)
-    cfg["_profile"] = str(profile)
+    cfg["_profile"] = ",".join(used)
     return Config(cfg)
 
 
@@ -134,6 +141,7 @@ class Paths:
         self.plots = _resolve_path(p.plots_dir)
         self.metadata_csv = _resolve_path(p.metadata_csv)
         self.weights_resnet18 = _resolve_path(p.weights_resnet18)
+        self.weights_ast = _resolve_path(p.weights_ast)
         self.features_root = self.processed / "features"
         self.splits = self.processed / "splits"
         self.models = self.artifacts / "models"

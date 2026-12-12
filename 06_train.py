@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import metrics  # noqa: E402
 from common import (PIPELINE_DISCLAIMER, Paths, apply_cli_overrides, base_argparser, get_device,  # noqa: E402
                     load_config, load_json, print_header, save_json, set_seed)
-from model import build_model, count_parameters  # noqa: E402
+from model import AST_TINY, build_model, count_parameters  # noqa: E402
 from spectrogram import FeatureStore  # noqa: E402
 from training import (SpectrogramDataset, get_normalizer, load_split_frames, make_loader,  # noqa: E402
                       make_optimizer, predict, subset, summarize, train_model)
@@ -102,11 +102,16 @@ def train_run(cfg, protocol: str, model_name: str, quick: bool, shuffle_labels: 
     weights = summary.get("class_weights") if cfg.split.balance == "weighted" else None
     if weights:
         weights = {int(k): float(v) for k, v in weights.items()}
+    ast_config = AST_TINY if (tr.model == "ast" and tr.ast_tiny) else None
+    ast_weights = paths.weights_ast if (tr.model == "ast" and tr.ast_pretrained and ast_config is None) else None
     model = build_model(tr.model, dropout=float(tr.dropout), resnet_mode=tr.resnet_mode,
-                        resnet_weights=paths.weights_resnet18 if (tr.model == "resnet18" and tr.resnet_pretrained) else None
-                        ).to(device)
+                        resnet_weights=paths.weights_resnet18 if (tr.model == "resnet18" and tr.resnet_pretrained) else None,
+                        ast_weights=ast_weights, ast_grad_checkpointing=bool(tr.ast_grad_checkpointing),
+                        ast_config=ast_config).to(device)
     if tr.model == "resnet18" and not tr.resnet_pretrained:
         log("WARNING: resnet18 with RANDOM weights (train.resnet_pretrained = false): code check only")
+    if tr.model == "ast" and ast_weights is None:
+        log("WARNING: AST with RANDOM weights (train.ast_tiny or ast_pretrained = false): code check only")
     optimizer = make_optimizer(tr.optimizer, model.parameters(), float(tr.lr), float(tr.weight_decay))
     name = run_name(tr.model, protocol, quick, shuffle_labels, tag)
     x0 = train_ds[0][0]
@@ -135,7 +140,7 @@ def train_run(cfg, protocol: str, model_name: str, quick: bool, shuffle_labels: 
                     "config": {k: dict(v) if isinstance(v, dict) else v for k, v in cfg.items()}})
     if save:
         torch.save({"model_state": model.state_dict(), "model": tr.model, "dropout": float(tr.dropout),
-                    "resnet_mode": tr.resnet_mode, "protocol": protocol, "run": name,
+                    "resnet_mode": tr.resnet_mode, "ast_config": ast_config, "protocol": protocol, "run": name,
                     "val_threshold": val_m["eer_threshold"], "feature_tag": feat_dir.name,
                     "quick": quick, "shuffled_labels": shuffle_labels}, paths.models / f"{name}.pt")
         save_json(history, paths.histories / f"{name}.json")
@@ -147,7 +152,7 @@ def train_run(cfg, protocol: str, model_name: str, quick: bool, shuffle_labels: 
 def main():
     p = base_argparser(__doc__.splitlines()[1])
     p.add_argument("--protocol", default=None, help="split folder name under processed/splits (default train.protocol)")
-    p.add_argument("--model", default=None, help="small_cnn | resnet18 (default train.model)")
+    p.add_argument("--model", default=None, help="small_cnn | resnet18 | ast (default train.model)")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--quick", action="store_true", help="force quick-check mode")
     g.add_argument("--full", action="store_true", help="force a full run")

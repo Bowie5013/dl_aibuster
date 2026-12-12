@@ -7,6 +7,7 @@ module load matplotlib/3.10.3-gfbf-2025a
 module load tqdm/4.67.1-GCCcore-14.2.0
 # Optional, only if 'module spider FFmpeg' lists a version built for this toolchain:
 # module load FFmpeg/<version>
-export AIMUSIC_CONFIG="config/wice.toml"
+# EXTRA_CONFIG adds a model preset on top, e.g. EXTRA_CONFIG=config/ast.toml sbatch ...
+export AIMUSIC_CONFIG="config/wice.toml${EXTRA_CONFIG:+,$EXTRA_CONFIG}"
 export PYTHONUNBUFFERED=1
 python -c "import torch, sklearn, soundfile, pandas; print('torch', torch.__version__, '| cuda', torch.cuda.is_available())"

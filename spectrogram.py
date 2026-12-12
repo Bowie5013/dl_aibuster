@@ -38,6 +38,8 @@ def feature_settings(cfg) -> dict:
 def feature_tag(cfg) -> str:
     s = cfg.spectrogram
     digest = hashlib.sha1(json.dumps(feature_settings(cfg), sort_keys=True).encode()).hexdigest()[:8]
+    if s.kind == "fbank":  # n_fft is not a setting there (the frame is padded to a power of 2)
+        return f"fbank{s.n_mels}_win{s.win_length}_hop{s.hop}_{digest}"
     return f"{s.kind}_nfft{s.n_fft}_hop{s.hop}_{digest}"
 
 
@@ -68,6 +70,42 @@ def mel_filterbank(n_freqs: int, n_mels: int, sr: int, fmin: float, fmax: float)
     return torch.from_numpy(fb)
 
 
+def kaldi_fbank(x: torch.Tensor, sr: int, n_mels: int = 128, frame_length: int = 400, frame_shift: int = 160,
+                low_freq: float = 20.0, preemph: float = 0.97) -> torch.Tensor:
+    """Kaldi-style log mel filterbank, as used to pretrain AST: shape (n_mels, frames).
+
+    Same recipe as torchaudio.compliance.kaldi.fbank(htk_compat=True, window_type='hanning',
+    dither=0, use_energy=False) that the AST authors use, in plain torch (no torchaudio needed):
+    snip_edges framing, per-frame DC removal, pre-emphasis, Hann window, FFT padded to a
+    power of 2, triangular filters spaced on the Kaldi mel scale, natural log of the energy.
+    """
+    if x.numel() < frame_length:
+        x = torch.nn.functional.pad(x, (0, frame_length - x.numel()))
+    frames = x.unfold(0, frame_length, frame_shift)  # (T, L), snip_edges=True
+    frames = frames - frames.mean(dim=1, keepdim=True)
+    prev = torch.cat([frames[:, :1], frames[:, :-1]], dim=1)
+    frames = frames - preemph * prev
+    frames = frames * torch.hann_window(frame_length, periodic=False, dtype=frames.dtype, device=frames.device)
+    n_fft = 1 << (frame_length - 1).bit_length()
+    power = torch.fft.rfft(frames, n=n_fft).abs().pow(2)  # (T, n_fft/2 + 1)
+
+    def mel(f):
+        return 1127.0 * np.log(1.0 + np.asarray(f, dtype=np.float64) / 700.0)
+
+    n_bins = n_fft // 2
+    lo, hi = mel(low_freq), mel(sr / 2)
+    delta = (hi - lo) / (n_mels + 1)
+    fft_mel = mel(np.arange(n_bins) * sr / n_fft)
+    bank = np.zeros((n_mels, n_bins + 1), dtype=np.float32)  # last FFT bin (Nyquist) gets no weight
+    for m in range(n_mels):
+        left, center, right = lo + m * delta, lo + (m + 1) * delta, lo + (m + 2) * delta
+        up = (fft_mel - left) / (center - left)
+        down = (right - fft_mel) / (right - center)
+        bank[m, :n_bins] = np.maximum(0.0, np.minimum(up, down))
+    energies = power @ torch.from_numpy(bank).to(power.device).T
+    return torch.log(energies.clamp_min(torch.finfo(torch.float32).eps)).T
+
+
 def compute_spectrogram(wave, cfg) -> torch.Tensor:
     """Log-magnitude spectrogram in dB, shape (1, F, T).
 
@@ -75,11 +113,15 @@ def compute_spectrogram(wave, cfg) -> torch.Tensor:
     Values are clamped to [max - top_db, max] and then shifted so the per-excerpt
     maximum is 0 dB: absolute level carries no information the model could exploit.
     F = n_fft // 2 + 1 for 'stft', n_mels for 'mel'.
+    kind 'fbank' is different on purpose: the Kaldi log filterbank AST was pretrained on
+    (natural log, no top_db, no peak shift), so the pretrained weights see familiar input.
     """
     s = cfg.spectrogram
     x = torch.as_tensor(np.asarray(wave, dtype=np.float32)) if not torch.is_tensor(wave) else wave.float()
     if x.ndim != 1:
         raise ValueError(f"compute_spectrogram expects a mono 1-D waveform, got shape {tuple(x.shape)}")
+    if s.kind == "fbank":
+        return kaldi_fbank(x, int(cfg.audio.sample_rate), int(s.n_mels), int(s.win_length), int(s.hop)).unsqueeze(0)
     win_length = int(s.win_length or s.n_fft)
     window = _WINDOWS[s.window](win_length, device=x.device)
     spec = torch.stft(x, n_fft=int(s.n_fft), hop_length=int(s.hop), win_length=win_length,
@@ -90,7 +132,7 @@ def compute_spectrogram(wave, cfg) -> torch.Tensor:
                             float(s.fmin), float(s.fmax)).to(power.device)
         power = fb @ power
     elif s.kind != "stft":
-        raise ValueError(f"spectrogram.kind must be 'stft' or 'mel', got '{s.kind}'")
+        raise ValueError(f"spectrogram.kind must be 'stft', 'mel' or 'fbank', got '{s.kind}'")
     db = 10.0 * torch.log10(power.clamp_min(1e-10))
     db = torch.maximum(db, db.max() - float(s.top_db))
     db = db - db.max()
@@ -99,6 +141,8 @@ def compute_spectrogram(wave, cfg) -> torch.Tensor:
 
 def expected_frames(cfg) -> int:
     n = int(round(cfg.audio.excerpt_s * cfg.audio.sample_rate))
+    if cfg.spectrogram.kind == "fbank":  # snip_edges framing, no centre padding
+        return 1 + (n - int(cfg.spectrogram.win_length)) // int(cfg.spectrogram.hop)
     return n // int(cfg.spectrogram.hop) + 1
 
 

@@ -14,10 +14,19 @@
 # Set SKIP_INDEX=1 to reuse an existing metadata.csv:  sbatch --export=ALL,SKIP_INDEX=1 slurm/preprocess_cpu.slurm
 # Time: ~60k files; reading + resampling dominates (expect 1-3 h; check the .out after the first run).
 
+# FEATURES_ONLY=1: only step 03, for a second feature type on the SAME excerpts and splits (AST):
+#   EXTRA_CONFIG=config/ast.toml FEATURES_ONLY=1 sbatch slurm/preprocess_cpu.slurm
+# (rerunning 04 there would rebuild the splits that the CNN runs were trained on).
+
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source slurm/modules.sh
 
+if [[ "${FEATURES_ONLY:-0}" == "1" ]]; then
+    python 03_make_spectrograms.py
+    echo "features done: $(date)"
+    exit 0
+fi
 python 01_check_environment.py || echo "environment check reported FAIL items (see above)"
 if [[ "${SKIP_INDEX:-0}" != "1" ]]; then python 00b_build_index.py; fi
 python 02_explore_data.py

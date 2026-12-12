@@ -202,7 +202,7 @@ def main():
             print(f"skip {run}: trained on features {ck['feature_tag']}, config points to {feat_dir.name}")
             continue
         model = build_model(ck["model"], dropout=ck["dropout"], resnet_mode=ck["resnet_mode"],
-                            resnet_weights=None).to(device)
+                            resnet_weights=None, ast_config=ck.get("ast_config")).to(device)
         model.load_state_dict(ck["model_state"])
         norm = Normalizer.load(normalizer_path(feat_dir, protocol))
         frames = load_split_frames(paths.splits / protocol)

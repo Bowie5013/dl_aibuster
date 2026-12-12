@@ -70,8 +70,15 @@ Follow jobs with `squeue --clusters=wice --user=$USER`.
   (they depend on the split, so step 03 stores raw dB values).
 - **Sharded features**: `(N, F, T)` float16 `.npy` shards + `index.csv`, read with `mmap_mode='r'`. The folder
   name is a hash of all feature settings, so other n_fft/hop values never mix with stale features.
-- **Model contract**: `(B, 1, F, T) -> (B, 2)` logits. A Transformer only has to implement this and be added to
-  `model.build_model`; data, training and evaluation code stay unchanged.
+- **Model contract**: `(B, 1, F, T) -> (B, 2)` logits. Every model (SmallCNN, ResNet18, AST) implements this
+  and is registered in `model.build_model`; data, training and evaluation code stay unchanged.
+- **AST (pretrained Audio Spectrogram Transformer)**: preset `config/ast.toml` on top of the machine profile
+  (`--config config/wice.toml,config/ast.toml`, or `EXTRA_CONFIG=config/ast.toml` for Slurm jobs). It
+  switches to Kaldi log-mel features (`spectrogram.kind = "fbank"`, tested against the official AST extractor)
+  and fine-tuning settings. Once per machine: `python 00d_download_ast.py` on a login node (weights to
+  `paths.weights_ast`), then step 03 with the preset; step 04 is not rerun (same excerpt ids). Checkpoints are
+  ~350 MB (best) + ~1 GB (`_last.pt` with optimizer state) per run. `train.ast_tiny = true` = random tiny AST
+  for CPU code checks.
 - **Thresholds come from validation**: balanced accuracy and the confusion matrix on test use the val EER
   threshold; EER/AUROC are threshold-free.
 - **Shuffled-label check** permutes train AND val labels (otherwise model selection on true val labels leaks),

@@ -1,0 +1,20 @@
+# AST preset: merge on top of a machine profile, e.g.
+#   AIMUSIC_CONFIG="config/wice.toml,config/ast.toml"     (Slurm: EXTRA_CONFIG=config/ast.toml)
+#   python 06_train.py --config config/local.toml,config/ast.toml ...
+# Steps that read features (03, 06, 08) must all use it; 04 is NOT rerun: the splits are
+# excerpt ids, identical for every feature type, and 06 fits this feature type's normalizer.
+
+[spectrogram]
+kind = "fbank"        # Kaldi log mel filterbank, as AST was pretrained on (see spectrogram.kaldi_fbank)
+n_mels = 128
+win_length = 400      # 25 ms at 16 kHz
+hop = 160             # 10 ms -> 998 frames per 10 s excerpt (AST pads to 1024)
+n_fft = 512           # not used by fbank (frame padded to a power of 2); fixed so the tag is stable
+
+[train]
+model = "ast"
+lr = 1e-5             # fine-tuning a pretrained Transformer: small steps (AST paper: 1e-5 to 5e-5)
+batch_size = 12
+epochs = 10
+patience = 3
+dropout = 0.1
