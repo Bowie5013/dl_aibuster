@@ -3,16 +3,18 @@ Poster draft (A1 portrait, KU Leuven Group T course template sections) + its fig
 
     python poster/make_poster.py
 
-Writes poster/figures/*.png (300 dpi) and poster/poster_draft.pptx (editable in PowerPoint),
-plus poster/preview.png (a rough render of the layout for checking, not for printing).
+Writes poster/figures/*.png (300 dpi) and poster/poster_draft.pptx (editable in PowerPoint).
+With PowerPoint installed (Windows) it also exports poster/poster_draft.pdf and poster/preview.png.
 
-The numbers are the FIRST held-out batch (SmallCNN, lr 1e-3, seed 42), copied from
-artifacts/results/comparison_small_cnn.md on the cluster. Update RESULTS when the
-multi-seed reruns are in.
+All numbers are read from poster/numbers/comparison_*.csv (written by 08_evaluate.py): SmallCNN
+(lr 3e-4, seed 0) and pretrained AST (lr 1e-5, seed 42), both trained on the RTX 5060 PC.
 """
 
 from __future__ import annotations
 
+import csv
+import json
+import subprocess
 from pathlib import Path
 
 import matplotlib
@@ -30,21 +32,38 @@ from pptx.util import Emu, Inches, Pt  # noqa: E402
 HERE = Path(__file__).resolve().parent
 FIG = HERE / "figures"
 
-# --- results (first batch: test = unseen generator + humans; test_seen = the 4 training generators) ---
-# name, EER unseen, EER seen, AUROC unseen, balanced acc. unseen (val-EER threshold), valid run
-RESULTS = [
-    ("Mustango", 0.009, 0.019, 0.999, 0.990, True),
-    ("MusicLDM", 0.092, 0.016, 0.970, 0.780, True),
-    ("Stable Audio Open", 0.142, 0.039, 0.932, 0.762, True),
-    ("MusicGen (medium)", 0.191, 0.010, 0.900, 0.588, True),
-    ("AudioLDM2", 0.196, 0.139, 0.870, 0.696, False),  # best epoch 1 of 7: invalid, rerun pending
-]
-IN_DOMAIN = {"EER": 0.018, "AUROC": 0.998, "BalAcc": 0.983}
+# --- results: {model: {protocol: row of the test split (unseen generator + human music)}}
+MODELS = {"CNN": "comparison_small_cnn_lr3e-4_seed0.csv", "AST": "comparison_ast_rtx5060.csv"}
+GENS = [("mustango", "Mustango"), ("audioldm2", "AudioLDM2"), ("musicldm", "MusicLDM"),
+        ("stable_audio_open", "Stable Audio Open"), ("MusicGen_medium", "MusicGen")]
+
+
+def load_results():
+    res = {}
+    for m, f in MODELS.items():
+        with open(HERE / "numbers" / f, encoding="utf-8") as fh:
+            res[m] = {r["protocol"].replace("gen_heldout__", ""): r for r in csv.DictReader(fh)
+                      if r["split"] == "test"}
+        assert set(res[m]) == {"in_domain"} | {g for g, _ in GENS}, (m, sorted(res[m]))
+    return res
+
+
+RES = load_results()
+
+
+def val(model, protocol, col):
+    return float(RES[model][protocol][col])
+
+
+def mean_unseen(model, col):
+    return sum(val(model, g, col) for g, _ in GENS) / len(GENS)
+
 
 # --- style (template colours; Okabe-Ito pair for the data, colour-blind safe) ---
 TEAL, NAVY, LIGHTBLUE = "1F8FB0", "00407A", "52BDEC"
 BG, INK, MUTED, PANEL = "E3ECF3", "2E4A5C", "5B7080", "FFFFFF"
-C_UNSEEN, C_SEEN, C_INVALID = "#D55E00", "#0072B2", "#9AA5AE"
+C_MODEL = {"CNN": "#D55E00", "AST": "#0072B2"}
+C_TRAIN = "#D3E0E9"  # protocol figure: in training (unseen = NAVY)
 FONT = "Arial"
 ARIAL = {False: "C:/Windows/Fonts/arial.ttf", True: "C:/Windows/Fonts/arialbd.ttf"}
 
@@ -60,25 +79,24 @@ plt.rcParams.update({"font.family": "Arial", "svg.fonttype": "none", "axes.edgec
 
 
 def fig_eer():
-    """Grouped horizontal bars: EER on the unseen generator vs on the 4 seen ones."""
-    rows = RESULTS[::-1]  # best at the top after barh
-    fig, ax = plt.subplots(figsize=(9.1, 5.3))
+    """Grouped horizontal bars: EER of both models per held-out generator, in-domain on top."""
+    rows = [("in_domain", "None (in-domain)")] + GENS
+    fig, ax = plt.subplots(figsize=(9.1, 5.2))
     h = 0.36
-    for i, (name, eu, es, _, _, ok) in enumerate(rows):
-        cu = C_UNSEEN if ok else C_INVALID
-        cs = C_SEEN if ok else C_INVALID
-        ax.barh(i + h / 2 + 0.02, 100 * eu, h, color=cu, hatch=None if ok else "//", edgecolor="white", lw=0)
-        ax.barh(i - h / 2 - 0.02, 100 * es, h, color=cs, hatch=None if ok else "//", edgecolor="white", lw=0)
-        ax.text(max(100 * eu, 100 * IN_DOMAIN["EER"]) + 0.45, i + h / 2 + 0.02, f"{100 * eu:.1f} %", va="center", fontsize=17, fontweight="bold")
-        ax.text(max(100 * es, 100 * IN_DOMAIN["EER"]) + 0.45, i - h / 2 - 0.02, f"{100 * es:.1f} %", va="center", fontsize=15, color="#" + MUTED)
-    ax.axvline(100 * IN_DOMAIN["EER"], color="#" + INK, lw=2, ls=(0, (4, 3)))
-    ax.text(100 * IN_DOMAIN["EER"] + 0.3, len(rows) - 0.32, f"in-domain {100 * IN_DOMAIN['EER']:.1f} %",
-            fontsize=15, va="bottom")
-    labels = [n if ok else f"{n}*" for n, *_, ok in rows]
-    ax.set_yticks(range(len(rows)), labels, fontsize=17)
-    ax.set_xlabel("Equal error rate (%)  -  lower is better", fontsize=17)
-    ax.set_xlim(0, 24)
-    ax.set_ylim(-0.6, len(rows) + 0.05)
+    ys = [0.0] + [i + 1.35 for i in range(len(GENS))]  # gap between in-domain and the unseen rows
+    for y, (key, _) in zip(ys, rows):
+        for m, off in (("CNN", -h / 2 - 0.02), ("AST", h / 2 + 0.02)):
+            e = 100 * val(m, key, "EER")
+            lo, hi = (100 * v for v in json.loads(RES[m][key]["EER_ci95"]))
+            ax.barh(y + off, e, h, color=C_MODEL[m], lw=0)
+            ax.plot([lo, hi], [y + off] * 2, color="#" + INK, lw=2, solid_capstyle="butt")
+            ax.text(hi + 0.45, y + off, f"{e:.1f}%", va="center", fontsize=17, fontweight="bold")
+    ax.axhline(0.68, color="#" + MUTED, lw=1.5, ls=(0, (4, 3)))
+    ax.set_yticks(ys, [n for _, n in rows], fontsize=17)
+    ax.set_ylim(ys[-1] + 0.55, -0.55)
+    ax.set_ylabel("Generator left out of training", fontsize=17)
+    ax.set_xlabel("Equal error rate (%), lower is better", fontsize=17)
+    ax.set_xlim(0, 30)
     ax.tick_params(axis="x", labelsize=15)
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="x", color="#C9D6E0", lw=1)
@@ -86,10 +104,10 @@ def fig_eer():
     for s in ("top", "right", "left"):
         ax.spines[s].set_visible(False)
     from matplotlib.patches import Patch
-    fig.legend(handles=[Patch(color=C_UNSEEN, label="unseen (held-out) generator"),
-                        Patch(color=C_SEEN, label="seen (training) generators")],
-               fontsize=16, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.0))
-    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    fig.legend(handles=[Patch(color=C_MODEL["CNN"], label="SmallCNN"),
+                        Patch(color=C_MODEL["AST"], label="AST (pretrained Transformer)")],
+               fontsize=17, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(FIG / "eer_per_generator.png", dpi=300, facecolor="white")
     plt.close(fig)
 
@@ -106,49 +124,43 @@ def _arrow(ax, x0, x1, y):
 
 
 def fig_pipeline():
-    fig, ax = plt.subplots(figsize=(9.1, 1.9))
+    """Shared preprocessing, then one branch per model."""
+    fig, ax = plt.subplots(figsize=(9.1, 2.6))
     ax.set_xlim(0, 9.1)
-    ax.set_ylim(0, 1.9)
+    ax.set_ylim(0, 2.6)
     ax.axis("off")
-    boxes = [
-        (0.0, 1.75, "10 s\naudio", "#" + MUTED),
-        (2.25, 2.05, "unify\nformat", "#" + TEAL),
-        (4.8, 1.85, "log-STFT\n513 x 501", "#" + TEAL),
-        (7.15, 1.95, "SmallCNN\n-> P(AI)", "#" + NAVY),
-    ]
-    for x, w, t, c in boxes:
-        _box(ax, x, 0.1, w, 1.7, t, c, fs=21, bold=True)
-    for (x, w, *_), (x2, *__) in zip(boxes, boxes[1:]):
-        _arrow(ax, x + w + 0.04, x2 - 0.04, 0.95)
+    _box(ax, 0.0, 0.6, 1.25, 1.4, "10 s\naudio", "#" + MUTED, fs=19, bold=True)
+    _box(ax, 1.75, 0.6, 1.45, 1.4, "unify\nformat", "#" + TEAL, fs=19, bold=True)
+    _arrow(ax, 1.28, 1.72, 1.3)
+    for y, feat, model, c in ((1.36, "log-STFT\n513 x 501", "SmallCNN\n98k parameters", C_MODEL["CNN"]),
+                              (0.04, "log-mel\n128 x 998", "AST [4]\n86M parameters", C_MODEL["AST"])):
+        _box(ax, 3.95, y, 1.95, 1.2, feat, "#" + TEAL, fs=18, bold=True)
+        _box(ax, 6.4, y, 2.7, 1.2, model, c, fs=18, bold=True)
+        ax.annotate("", (3.92, y + 0.6), (3.23, 1.3), arrowprops=dict(arrowstyle="-|>", lw=2.5, color="#" + INK,
+                                                                     mutation_scale=22))
+        _arrow(ax, 5.93, 6.37, y + 0.6)
     fig.savefig(FIG / "pipeline.png", dpi=300, facecolor="white", bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
 
 
 def fig_protocol():
-    """Which generators are in training (blue) and which one is only seen at test (orange)."""
-    gens = ["Music-\nGen", "Audio-\nLDM2", "Music-\nLDM", "Mus-\ntango", "Stable\nAudio"]
-    fig, ax = plt.subplots(figsize=(9.1, 3.5))
-    n = len(gens)
-    for r in range(n + 1):  # row 0 = in-domain
-        for c in range(n + 1):  # last column = human
-            if c == n:
-                col, txt = "#" + MUTED, "train"
-            elif r and c == r - 1:
-                col, txt = C_UNSEEN, "unseen"
-            else:
-                col, txt = C_SEEN, "train"
-            ax.add_patch(Rectangle((c + 0.04, n - r + 0.04), 0.92, 0.92, color=col, lw=0))
-            ax.text(c + 0.5, n - r + 0.5, txt, ha="center", va="center", color="white", fontsize=14,
-                    linespacing=1.1, fontweight="bold")
-    ax.set_xlim(-2.6, n + 1)
-    ax.set_ylim(0, n + 1.95)
-    for c, g in enumerate(gens + ["Human\nmusic"]):
-        ax.text(c + 0.5, n + 1.12, g, ha="center", va="bottom", fontsize=15, linespacing=1.1)
-    rows = ["In-domain"] + [f"held out: {g}" for g in
-                             ["MusicGen", "AudioLDM2", "MusicLDM", "Mustango", "Stable Audio"]]
-    for r, t in enumerate(rows):
-        ax.text(-0.1, n - r + 0.5, t, ha="right", va="center", fontsize=15,
-                fontweight="bold" if r == 0 else "normal")
+    """Training vs held-out generators: the in-domain row and one example of the 5 held-out splits."""
+    gens = ["Music-\nGen", "Audio-\nLDM2", "Music-\nLDM", "Mus-\ntango", "Stable\nAudio", "Human\nmusic"]
+    rows = ["In-domain", "1 of 5 held-out splits"]
+    fig, ax = plt.subplots(figsize=(9.1, 1.75))
+    for r, label in enumerate(rows):
+        y = 1 - r
+        ax.text(-0.1, y + 0.5, label, ha="right", va="center", fontsize=16)
+        for c in range(len(gens)):
+            unseen = r == 1 and c == 0
+            ax.add_patch(Rectangle((c + 0.04, y + 0.05), 0.92, 0.9, lw=0,
+                                   color="#" + NAVY if unseen else "#E6E9EC" if c == 5 else C_TRAIN))
+            ax.text(c + 0.5, y + 0.5, "unseen" if unseen else "train", ha="center", va="center", fontsize=14,
+                    color="white" if unseen else "#" + INK, fontweight="bold" if unseen else "normal")
+    for c, g in enumerate(gens):
+        ax.text(c + 0.5, 2.08, g, ha="center", va="bottom", fontsize=16, linespacing=1.1)
+    ax.set_xlim(-2.95, len(gens))
+    ax.set_ylim(0, 3.4)
     ax.axis("off")
     fig.savefig(FIG / "protocol.png", dpi=300, facecolor="white", bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
@@ -161,7 +173,7 @@ GAP = 0.9                      # between columns
 COLW = (W - 2 * M - GAP) / 2
 PAD = 0.4                     # inside a panel
 BODY, HEAD, CAP = 26, 42, 21   # pt sizes (A1: readable from ~2 m)
-LINE = 1.22                    # line spacing factor used for measuring
+LINE = 1.25                    # line spacing factor used for measuring
 
 
 def text_height(paragraphs, width_in, size):
@@ -190,7 +202,6 @@ class Poster:
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         self.s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
-        self.boxes = []  # (kind, x, y, w, h, payload) for the preview
 
     def rect(self, x, y, w, h, color, shape=MSO_SHAPE.RECTANGLE, name=None):
         sh = self.s.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
@@ -202,7 +213,6 @@ class Poster:
             sh.adjustments[0] = min(0.25 / min(w, h), 0.5)
         if name:
             sh.name = name
-        self.boxes.append(("rect", x, y, w, h, color))
         return sh
 
     def text(self, x, y, w, h, paragraphs, size, color=INK, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP,
@@ -227,7 +237,6 @@ class Poster:
                 r.font.color.rgb = rgb(color)
         if name:
             tb.name = name
-        self.boxes.append(("text", x, y, w, h, (paragraphs, size, color, align)))
         return tb
 
     def image(self, path, x, y, w):
@@ -235,7 +244,6 @@ class Poster:
         iw, ih = Image.open(path).size
         h = w * ih / iw
         self.s.shapes.add_picture(str(path), Inches(x), Inches(y), Inches(w), Inches(h))
-        self.boxes.append(("image", x, y, w, h, path))
         return h
 
 
@@ -310,35 +318,34 @@ def stats(po, x, y, w, h, items):
 
 
 def table(po, x, y, w, h):
-    head = ["Held-out generator", "EER unseen", "EER seen", "AUROC", "Bal. acc."]
-    rows = [[n + ("*" if not ok else ""), f"{100 * eu:.1f} %", f"{100 * es:.1f} %", f"{au:.3f}", f"{ba:.2f}"]
-            for n, eu, es, au, ba, ok in RESULTS]
-    rows.append(["In-domain (all seen)", f"{100 * IN_DOMAIN['EER']:.1f} %", "-", f"{IN_DOMAIN['AUROC']:.3f}",
-                 f"{IN_DOMAIN['BalAcc']:.2f}"])
+    """Balanced accuracy on the test set, for the two ways of setting the decision threshold."""
+    cols = [("CNN", "BalAcc@valthr"), ("CNN", "BalAcc@5%FPR"), ("AST", "BalAcc@valthr"), ("AST", "BalAcc@5%FPR")]
+    head = ["Left out", "CNN, known", "CNN, human", "AST, known", "AST, human"]
+    rows = [[n] + [f"{100 * val(m, g, c):.0f}%" for m, c in cols] for g, n in GENS]
+    rows.append(["Mean, unseen"] + [f"{100 * mean_unseen(m, c):.0f}%" for m, c in cols])
     nr = len(rows) + 1
     shape = po.s.shapes.add_table(nr, len(head), Inches(x), Inches(y), Inches(w), Inches(h))
     tbl = shape.table
-    widths = [0.37, 0.18, 0.16, 0.14, 0.15]
+    widths = [0.30, 0.175, 0.175, 0.175, 0.175]
     for j, f in enumerate(widths):
         tbl.columns[j].width = Inches(w * f)
     for i in range(nr):
-        tbl.rows[i].height = Inches(h / nr)
+        tbl.rows[i].height = Inches(0.72 if i == 0 else (h - 0.72) / (nr - 1))
         for j in range(len(head)):
             cell = tbl.cell(i, j)
-            val = head[j] if i == 0 else rows[i - 1][j]
-            cell.text = val
+            txt = head[j] if i == 0 else rows[i - 1][j]
+            cell.text = txt
             cell.margin_left = cell.margin_right = Inches(0.12)
+            cell.margin_top = cell.margin_bottom = Inches(0.02)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             p = cell.text_frame.paragraphs[0]
             p.alignment = PP_ALIGN.LEFT if j == 0 else PP_ALIGN.RIGHT
             r = p.runs[0]
             r.font.size, r.font.name = Pt(19 if i == 0 else 21), FONT
-            r.font.bold = i == 0 or (j == 1 and i > 0)
-            invalid = i > 0 and rows[i - 1][0].endswith("*")
-            r.font.color.rgb = rgb("FFFFFF" if i == 0 else (MUTED if invalid else INK))
+            r.font.bold = i in (0, nr - 1)
+            r.font.color.rgb = rgb("FFFFFF" if i == 0 else INK)
             cell.fill.solid()
             cell.fill.fore_color.rgb = rgb(TEAL if i == 0 else ("F4F7F9" if i % 2 else "FFFFFF"))
-    po.boxes.append(("table", x, y, w, h, (head, rows)))
 
 
 def build():
@@ -357,19 +364,20 @@ def build():
             anchor=MSO_ANCHOR.MIDDLE, name="logo text (replace with the official logo)")
     po.text(9.0, 2.0, W - 9.0 - M, 1.2, [([("Faculty of Engineering Technology, Campus Group T", False)], False)],
             36, color="FFFFFF", align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
-    po.text(M, 4.3, W - 2 * M, 2.65,
-            [([("Can a spectrogram CNN detect AI music", True)], False),
-             ([("from generators it has never heard?", True)], False)], 64, align=PP_ALIGN.CENTER)
-    po.text(M, 7.1, W - 2 * M, 0.8, [([("Karl Nugent  \u00b7  Peteris Drengers", False)], False)], 44,
+    po.text(M, 4.15, W - 2 * M, 2.25,
+            [([("Can a CNN or a Transformer detect AI music from generators it has never heard?", True)], False)],
+            64, align=PP_ALIGN.CENTER)
+    po.text(M, 6.45, W - 2 * M, 0.8, [([("Karl Nugent  \u00b7  Peteris Drengers", False)], False)], 44,
             color=MUTED, align=PP_ALIGN.CENTER)
 
-    xl, xr, top = M, M + COLW + GAP, 8.05
+    xl, xr, top = M, M + COLW + GAP, 7.45
     # ---------------- left column
     y = section(po, xl, top, "Introduction", [
         ("text", [
             P("Text-to-music models make realistic songs, and new ones appear all the time. Does a ",
               ("detector", True), " work on a generator it has ", ("never seen", True), "?"),
-            P(("Input: ", True), "10 s audio excerpt.  ", ("Output: ", True), "P(AI-generated)."),
+            P("We compare a small ", ("CNN", True), " with a pretrained ", ("audio Transformer", True), " (AST)."),
+            P(("Input: ", True), "10 s audio excerpt.  ", ("Output: ", True), "P(AI)."),
         ]),
     ])
     y = section(po, xl, y + 0.45, "Dataset", [
@@ -381,106 +389,81 @@ def build():
               "so all files are unified."),
         ]),
         ("placeholder", ["[Figure to add: example spectrograms, human vs AI]",
-                         "make on the cluster with 09_inspect_spectrograms_local.py"], 1.9),
+                         "made with 09_inspect_spectrograms_local.py"], 1.9),
     ])
     y = section(po, xl, y + 0.45, "Methods", [
         ("image", FIG / "pipeline.png"),
         ("text", [
-            P(("SmallCNN: ", True), "4 conv blocks, 98k parameters; AdamW, early stopping."),
-            P(("Leave-one-generator-out: ", True), "train on 4 generators, test on the 5th. Metrics: EER, "
-              "AUROC, balanced accuracy."),
+            P(("Leave-one-generator-out: ", True), "train on 4 generators, test on the 5th."),
+            P(("Decision threshold: ", True), "set on ", ("known", True), " generators (validation EER) or on ",
+              ("human", True), " music only (5% false alarms)."),
         ]),
         ("image", FIG / "protocol.png"),
     ])
     left_bottom = y
 
     # ---------------- right column
+    pct = {(m, c): 100 * mean_unseen(m, c) for m in MODELS for c in ("EER", "BalAcc@valthr", "BalAcc@5%FPR")}
+    ind = {m: 100 * val(m, "in_domain", "EER") for m in MODELS}
     y = section(po, xr, top, "Results & discussion", [
-        ("stats", [("1.8%", "EER, all generators seen", C_SEEN.lstrip("#")),
-                   ("10.9%", "mean EER, unseen generator", C_UNSEEN.lstrip("#")),
-                   ("0.59", "balanced accuracy, unseen MusicGen", C_UNSEEN.lstrip("#"))], 2.3),
+        ("stats", [(f"{pct['CNN', 'EER']:.1f}%", f"CNN: mean EER, unseen (in-domain {ind['CNN']:.1f}%)",
+                    C_MODEL["CNN"].lstrip("#")),
+                   (f"{pct['AST', 'EER']:.1f}%", f"AST: mean EER, unseen (in-domain {ind['AST']:.1f}%)",
+                    C_MODEL["AST"].lstrip("#")),
+                   (f"{pct['AST', 'BalAcc@5%FPR']:.0f}%", "AST: balanced accuracy, human-only threshold",
+                    C_MODEL["AST"].lstrip("#"))], 2.5),
         ("image", FIG / "eer_per_generator.png"),
-        ("table", 3.5),
-        ("caption", "* invalid run (unstable training), rerun pending. One seed, lr 1e-3."),
         ("text", [
-            P(("5 to 10x higher EER", True), " on an unseen generator (3 of 4 runs)."),
-            P(("MusicGen is hardest: ", True), "the only autoregressive model; the other 4 are diffusion models."),
-            P("AUROC stays >= 0.90, but the ", ("threshold does not transfer", True), "."),
+            P(("AST generalizes better", True), ", mainly on MusicGen. No clear gain on Mustango or MusicLDM."),
+            P(("MusicGen and Stable Audio are hardest. ", True), "Likely reason: the other three share an "
+              "AudioLDM-style decoder, so similar models stay in training."),
         ]),
+        ("caption", "Balanced accuracy, threshold set on known AI or human music"),
+        ("table", 3.3),
+        ("text", [
+            P(("The threshold does not transfer: ", True), "set on known generators, it misses most "
+              "MusicGen clips."),
+        ]),
+        ("caption", "Bars: 95% bootstrap CI (test sampling only). One training seed per model. AST also differs in "
+                    "pretraining, size and input features."),
     ])
     y = section(po, xr, y + 0.45, "Conclusion & future work", [
         ("text", [
-            P("In-domain scores ", ("overstate", True), " real-world performance."),
-            P("Next: 3-seed reruns, an ", ("audio Transformer", True), ", a threshold set on human music only, "
-              "augmentation."),
+            P("In-domain scores ", ("overstate", True), " real performance."),
+            P("Set the threshold on ", ("human music", True), " only."),
+            P("Next: more seeds, AST without pretraining."),
         ]),
     ])
     right_bottom = y
 
-    refs = ("[1] L. Comanducci, P. Bestagini, S. Tubaro, FakeMusicCaps, 2024.   [2] M. Defferrard et al., "
+    refs = ("[1] L. Comanducci, P. Bestagini, S. Tubaro, FakeMusicCaps, arXiv:2409.10684, 2024.   [2] M. Defferrard et al., "
             "FMA: a dataset for music analysis, ISMIR 2017.   [3] I. Manco et al., The Song Describer Dataset, "
-            "2023.")
+            "2023.   [4] Y. Gong, Y.-A. Chung, J. Glass, AST: Audio Spectrogram Transformer, Interspeech 2021.")
     ry = max(left_bottom, right_bottom) + 0.45
     rh = text_height([([(refs, False)], False)], W - 2 * M, 20)
     po.text(M, ry, W - 2 * M, rh, [([(refs, False)], False)], 20, color=MUTED, name="references")
     print(f"left column ends at {left_bottom:.2f} in, right at {right_bottom:.2f} in, references end at "
           f"{ry + rh:.2f} in (page height {H} in, keep >= {M} in margin)")
     po.prs.save(HERE / "poster_draft.pptx")
-    preview(po)
+    export_pdf_png()
 
 
-def preview(po, dpi=40):
-    """Rough render of what was placed (same Arial measurements), for checking layout only."""
-    from PIL import Image
-    fig = plt.figure(figsize=(W, H), dpi=dpi)
-    ax = fig.add_axes([0, 0, 1, 1])
-    ax.set_xlim(0, W)
-    ax.set_ylim(H, 0)
-    ax.axis("off")
-    for kind, x, y, w, h, pay in po.boxes:
-        if kind == "rect":
-            ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.25", fc="#" + pay,
-                                        ec="none"))
-        elif kind == "image":
-            ax.imshow(Image.open(pay), extent=(x, x + w, y + h, y), aspect="auto", zorder=3)
-        elif kind == "table":
-            head, rows = pay
-            ax.add_patch(Rectangle((x, y), w, h, fc="#F4F7F9", ec="#" + TEAL, zorder=3))
-            rh = h / (len(rows) + 1)
-            for i, r in enumerate([head] + rows):
-                ax.text(x + 0.1, y + (i + 0.5) * rh, "   |   ".join(r), va="center", fontsize=20 * 0.9, zorder=4)
-        elif kind == "text":
-            pars, size, color, align = pay
-            ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="#FF00FF", lw=0.4, zorder=5))
-            # draw wrapped lines using the same measurement as text_height
-            cy = y
-            for runs, bullet in pars:
-                ind = 0.45 if bullet else 0
-                words = [(wd, b) for t, b in runs for wd in t.split(" ") if wd]
-                line, lw_, lines = [], 0.0, []
-                for wd, b in words:
-                    ww = ImageFont.truetype(ARIAL[b], size).getlength(wd + " ") / 72
-                    if lw_ + ww > w - ind and line:
-                        lines.append(line)
-                        line, lw_ = [], 0.0
-                    line.append((wd, b))
-                    lw_ += ww
-                lines.append(line)
-                for k, ln in enumerate(lines):
-                    s = " ".join(wd for wd, _ in ln)
-                    bold = all(b for _, b in ln)
-                    if bullet and k == 0:
-                        ax.text(x, cy + size * LINE / 144, "\u2022", fontsize=size, va="center", color="#" + color)
-                    hx = x + ind if align == PP_ALIGN.LEFT else (x + w / 2 if align == PP_ALIGN.CENTER else x + w)
-                    ha = {PP_ALIGN.LEFT: "left", PP_ALIGN.CENTER: "center", PP_ALIGN.RIGHT: "right"}[align]
-                    ax.text(hx, cy + size * LINE / 144, s, fontsize=size, va="center", ha=ha, color="#" + color,
-                            fontweight="bold" if bold else "normal", zorder=6)
-                    cy += size * LINE / 72
-                cy += size * 0.45 / 72
-            if cy - (size * 0.45 / 72) > y + h + 0.05:
-                ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="red", lw=3, zorder=7))
-    fig.savefig(HERE / "preview.png", dpi=dpi)
-    plt.close(fig)
+def export_pdf_png():
+    """PDF (for printing) + PNG preview, rendered by PowerPoint itself. Skipped if it is not installed."""
+    ps = f"""
+$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+$pres = $app.Presentations.Open('{HERE / "poster_draft.pptx"}', -1, 0, 0)
+try {{
+  $pres.SaveAs('{HERE / "poster_draft.pdf"}', 32)
+  $pres.Slides.Item(1).Export('{HERE / "preview.png"}', 'PNG', 1400, 1982)
+}} finally {{ $pres.Close(); if ($app.Presentations.Count -eq 0) {{ $app.Quit() }} }}
+"""
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, capture_output=True, text=True)
+        print("exported poster_draft.pdf and preview.png with PowerPoint")
+    except (OSError, subprocess.CalledProcessError) as e:
+        print("no PDF/preview (PowerPoint export failed):", getattr(e, "stderr", e))
 
 
 if __name__ == "__main__":
